@@ -404,7 +404,7 @@ export async function startServer(config = readConfig()) {
         return json(response, 201, factory)
       }
     }
-    const factoryRoute = /^\/api\/v1\/factories\/([a-z][a-z0-9-]{0,39})\/(source|models|connections|mcp|auth-link|automation-options|automations\/.*)$/.exec(pathname)
+    const factoryRoute = /^\/api\/v1\/factories\/([a-z][a-z0-9-]{0,39})\/(source|revisions|models|connections|mcp|auth-link|automation-options|automations\/.*)$/.exec(pathname)
     if (factoryRoute) {
       const [, id, operation] = factoryRoute
       const { definition } = factories.get(id)
@@ -461,6 +461,16 @@ export async function startServer(config = readConfig()) {
           throw new HttpError(400, 'Select an available provider and a valid model ID')
         }
         return json(response, 200, await factories.assignModel(id, body))
+      }
+      if (operation === 'revisions' && method === 'GET') {
+        const revision = url.searchParams.get('revision')
+        return json(response, 200, revision === null ? await factories.history(id) : await factories.historicalSource(id, revision))
+      }
+      if (operation === 'revisions' && method === 'POST') {
+        const result = await factories.restore(id, await readBody(request))
+        store.recordAudit(id, 'factory.source.restored', 'Saved factory source revision restored', { revision: result.revision })
+        scheduler.tick()
+        return json(response, 200, result)
       }
       if (operation === 'source' && method === 'GET') return json(response, 200, await factories.source(id))
       if (operation === 'source' && method === 'PUT') {

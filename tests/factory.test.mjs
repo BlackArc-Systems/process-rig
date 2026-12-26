@@ -204,3 +204,28 @@ test('OpenSpec gate keeps revisions and requires approval of the latest draft', 
   assert.ok(completed.events.some(({ type, data }) => type === 'gate.approved' && data.revision === 3))
   assert.equal((await request(path + '/review')).body.canEdit, false)
 })
+
+test('compares and restores saved factory revisions with a current revision check', async (t) => {
+  const request = await fixture(t)
+  const { body: source } = await request('/factories/default/source')
+  assert.equal((await request('/factories', { id: 'revision-history', files: source.files })).status, 201)
+  const path = '/factories/revision-history'
+  const { body: original } = await request(path + '/source')
+  const manifest = parse(original.files['factory.yaml'])
+  manifest.name = 'Changed factory name'
+  const files = { ...original.files, 'factory.yaml': stringify(manifest) }
+  const { body: updated } = await request(path + '/source', { files, revision: original.revision }, 'PUT')
+  const { body: history } = await request(path + '/revisions')
+  assert.equal(history.active, updated.revision)
+  assert.deepEqual(new Set(history.revisions.map(({ revision }) => revision)), new Set([original.revision, updated.revision]))
+  const { body: historic } = await request(path + '/revisions?revision=' + original.revision)
+  assert.deepEqual(historic.files, original.files)
+  assert.equal((await request(path + '/revisions', { revision: original.revision, target: original.revision })).status, 409)
+  assert.equal((await request(path + '/revisions', { revision: updated.revision, target: 'a'.repeat(64) })).status, 404)
+  assert.equal((await request('/factories/default/revisions', { revision: source.revision, target: source.revision })).status, 403)
+  const restored = await request(path + '/revisions', { revision: updated.revision, target: original.revision })
+  assert.equal(restored.status, 200)
+  assert.equal(restored.body.revision, original.revision)
+  assert.equal((await request('/factory?factory=revision-history')).body.name, parse(original.files['factory.yaml']).name)
+  assert.deepEqual((await request(path + '/revisions?revision=' + updated.revision)).body.files, files)
+})

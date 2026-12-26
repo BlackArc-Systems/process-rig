@@ -1,11 +1,16 @@
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { loadFactory } from '../../../../packages/ofs-loader/src/index.mjs'
 import { factorySourceFolders, isFactorySourcePath } from '../../../../packages/ofs-loader/src/source-paths.mjs'
 import { parse, parseDocument, stringify } from 'yaml'
 import { HttpError } from './threads.mjs'
 
+const revisionPattern = /^[a-f0-9]{64}$/
+const readPins = (directory) => readFile(join(directory, '.ofs-import-lock.json'), 'utf8').then(JSON.parse, (error) => {
+  if (error.code === 'ENOENT') return undefined
+  throw error
+})
 const idPattern = /^[a-z][a-z0-9-]{0,39}$/
 const revisionFor = (files, pins) => createHash('sha256')
   .update(JSON.stringify(Object.entries(files).sort(([a], [b]) => a.localeCompare(b))))
@@ -151,12 +156,9 @@ export async function openFactories(dataDir, configuredDirectory, starterDirecto
       throw error
     })
     if (!revision) continue
-    if (!/^[a-f0-9]{64}$/.test(revision)) throw new Error('Invalid factory revision for ' + entry.name)
+    if (!revisionPattern.test(revision)) throw new Error('Invalid factory revision for ' + entry.name)
     const source = join(path, 'revisions', revision)
-    const pins = await readFile(join(source, '.ofs-import-lock.json'), 'utf8').then(JSON.parse, (error) => {
-      if (error.code === 'ENOENT') return undefined
-      throw error
-    })
+    const pins = await readPins(source)
     entries.set(entry.name, { definition: await loadFactory(source, { sharedSources, pins }), directory: source, revision, editable: true })
   }
   const updating = new Set()
@@ -170,6 +172,62 @@ export async function openFactories(dataDir, configuredDirectory, starterDirecto
   async function source(id) {
     const { directory, revision, editable } = get(id)
     return { files: await readSources(directory), revision, editable }
+  }
+
+  async function savedDirectory(id, revision) {
+    const entry = get(id)
+    if (revision === entry.revision) return entry.directory
+    if (!entry.editable || typeof revision !== 'string' || !revisionPattern.test(revision)) {
+      throw new HttpError(404, 'Factory revision not found')
+    }
+    const saved = join(directory, id, 'revisions', revision)
+    const info = await stat(saved).catch((error) => {
+      if (error.code === 'ENOENT') return null
+      throw error
+    })
+    if (!info?.isDirectory()) throw new HttpError(404, 'Factory revision not found')
+    return saved
+  }
+
+  async function history(id) {
+    const { revision, editable } = get(id)
+    const root = join(directory, id, 'revisions')
+    const names = editable ? (await readdir(root)).filter((name) => revisionPattern.test(name)) : [revision]
+    const revisions = await Promise.all(names.map(async (idOfRevision) => ({
+      revision: idOfRevision,
+      savedAt: editable ? (await stat(join(root, idOfRevision))).mtime.toISOString() : null,
+    })))
+    revisions.sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? '') || a.revision.localeCompare(b.revision))
+    return { editable, active: revision, revisions }
+  }
+
+  async function restore(id, { target, revision }) {
+    const entry = get(id)
+    if (!entry.editable) throw new HttpError(403, 'This factory is managed on disk.')
+    if (entry.revision !== revision || updating.has(id)) throw new HttpError(409, 'Factory source changed. Reload before restoring.')
+    updating.add(id)
+    try {
+      const saved = await savedDirectory(id, target)
+      const pins = await readPins(saved)
+      let definition
+      try { definition = await loadFactory(saved, { sharedSources, pins }) }
+      catch (error) { throw new HttpError(422, error.message.replaceAll(saved + '/', '')) }
+      const root = join(directory, id)
+      const pending = await mkdtemp(join(root, '.restore-'))
+      try {
+        await writeFile(join(pending, 'HEAD'), target, { mode: 0o600 })
+        await rename(join(pending, 'HEAD'), join(root, 'HEAD'))
+        entries.set(id, { definition, directory: saved, revision: target, editable: true })
+      } finally {
+        await rm(pending, { recursive: true, force: true })
+      }
+      return { revision: target }
+    } finally { updating.delete(id) }
+  }
+
+  async function historicalSource(id, revision) {
+    const saved = await savedDirectory(id, revision)
+    return { revision, files: await readSources(saved), pins: (await readPins(saved)) ?? {} }
   }
 
   async function persist(id, files) {
@@ -338,6 +396,6 @@ export async function openFactories(dataDir, configuredDirectory, starterDirecto
     return { revision: (await update(id, { files, revision })).revision }
   }
 
-  return { get, source, create, update, assignModel, saveAutomation, updateAutomation, saveMcp,
+  return { get, source, history, historicalSource, restore, create, update, assignModel, saveAutomation, updateAutomation, saveMcp,
     list: () => [...entries].map(([id, { definition, editable }]) => ({ id, name: definition.name, editable })) }
 }

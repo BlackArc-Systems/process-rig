@@ -13,13 +13,14 @@ import "@fontsource-variable/geist";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "./style.css";
 import BlueprintView from "./BlueprintView";
+import { Improvements, Metrics, Projects, ProjectPicker, RevisionHistory, Workers, projectMatches, projectOptions } from "./Operations";
 import ArtifactReview, { DeliverablePreview } from "./ArtifactReview";
 import { request, threadPath, patchUrl, failedPatchUrl } from "./client";
 
 const pages = [
-  ["inbox", "Overview", LayoutDashboard], ["threads", "Threads", Layers3],
-  ["chat", "Worker Chat", MessageSquare], ["blueprint", "Blueprint", Workflow],
-  ["evaluation", "Evaluation", BarChart3], ["factory", "Factory", Box],
+  ["inbox", "Overview", LayoutDashboard], ["projects", "Projects", GitBranch], ["threads", "Threads", Layers3], ["metrics", "Metrics", Activity],
+  ["blueprint", "Blueprint", Workflow], ["workers", "Workers", Box], ["chat", "Worker Chat", MessageSquare],
+  ["evaluation", "Evaluation", BarChart3], ["improvements", "Improve", Sparkles], ["factory", "Factory", Settings],
   ["governance", "Governance", ShieldCheck], ["settings", "Settings", Settings],
 ];
 const FactoryStudio = React.lazy(() => import("./FactoryStudio"));
@@ -44,7 +45,7 @@ const roles = {
 const sample = "Add CSV export to activity reports. Define the expected columns, empty states, and acceptance checks.";
 const platformKey = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
 const href = (id, chat = false) => (chat ? "#/chat/" : "#/threads/") + id;
-const threadsHref = (filter) => "#/threads?view=" + encodeURIComponent(filter);
+const threadsHref = (filter, project) => "#/threads?" + new URLSearchParams({ view: filter, ...(project && { project }) });
 const chatHref = (worker) => "#/chat?view=" + encodeURIComponent(worker);
 const date = (value) => new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const running = (thread) => ["running", "queued", "hook-wait"].includes(thread.status);
@@ -306,22 +307,24 @@ const groups = [
   ["closed", "Closed", (thread) => ["rejected", "canceled"].includes(thread.status)],
 ];
 
-function Threads({ factory, threads, start, view }) {
+function Threads({ factory, threads, start, view, project }) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("recent");
   const selected = groups.find(([id]) => id === view) ?? groups[0];
-  const matches = threads.filter((thread) => selected[2](thread) && [thread.id, thread.title, thread.projectId, thread.blueprintId]
+  const scoped = threads.filter((thread) => projectMatches(thread, project));
+  const projects = projectOptions(factory, threads);
+  const matches = scoped.filter((thread) => selected[2](thread) && [thread.id, thread.title, thread.projectId, thread.blueprintId]
     .join(" ").toLowerCase().includes(query.trim().toLowerCase())).sort((left, right) =>
     sort === "oldest" ? left.createdAt.localeCompare(right.createdAt) : right.updatedAt.localeCompare(left.updatedAt));
   return <>
-    <div className="page-heading"><div><h1>Threads</h1><p>{threads.length} {threads.length === 1 ? "thread" : "threads"} in {factory.name}</p></div><button className="primary" onClick={() => start()}><Plus size={17}/> New thread</button></div>
+    <div className="page-heading"><div><h1>Threads</h1><p>{scoped.length} {scoped.length === 1 ? "thread" : "threads"} in {factory.name}</p></div><button className="primary" onClick={() => start(undefined, undefined, project ? (factory.projects.some(({ id }) => id === project) ? project : "") : undefined)}><Plus size={17}/> New thread</button></div>
     <section className="panel threads-panel">
       <div className="section-heading filter-row"><div className="tabs">{groups.map(([id, label, matchesStatus]) =>
-        <a aria-current={id === selected[0] ? "page" : undefined} href={threadsHref(id)} key={id}>{label}<small>{threads.filter(matchesStatus).length}</small></a>)}</div>
-        <div className="list-actions"><label className="search"><Search size={16}/><input type="search" aria-label="Search threads" placeholder="Search threads" value={query} onChange={(event) => setQuery(event.target.value)}/></label>
+        <a aria-current={id === selected[0] ? "page" : undefined} href={threadsHref(id, project)} key={id}>{label}<small>{scoped.filter(matchesStatus).length}</small></a>)}</div>
+        <div className="list-actions"><ProjectPicker projects={projects} value={projects.has(project) ? project : ""} onChange={(event) => { location.hash = threadsHref(selected[0], event.target.value); }}/><label className="search"><Search size={16}/><input type="search" aria-label="Search threads" placeholder="Search threads" value={query} onChange={(event) => setQuery(event.target.value)}/></label>
           <label className="picker"><select aria-label="Sort threads" value={sort} onChange={(event) => setSort(event.target.value)}><option value="recent">Last activity</option><option value="oldest">Oldest first</option></select><ChevronDown size={13}/></label></div>
       </div>
-      {matches.length ? <ThreadRows factory={factory} threads={matches}/> : <div className="empty"><Layers3 size={25}/><strong>{threads.length ? "No matching threads" : "No threads yet"}</strong>
+      {matches.length ? <ThreadRows factory={factory} threads={matches}/> : <div className="empty"><Layers3 size={25}/><strong>{scoped.length ? "No matching threads" : "No threads yet"}</strong>
         {query && <button className="secondary" onClick={() => setQuery("")}>Clear search</button>}</div>}
     </section>
   </>;
@@ -329,7 +332,7 @@ function Threads({ factory, threads, start, view }) {
 
 const factorySections = [
   ["source", "Blueprint & files"], ["imports", "Imports"], ["stages", "Stages"], ["models", "Worker models"], ["automation", "Automations"],
-  ["tools", "Tools & skills"], ["runners", "Runners"], ["webhooks", "Webhooks"], ["runtime", "Runtime"],
+  ["tools", "Tools & skills"], ["runners", "Runners"], ["webhooks", "Webhooks"], ["runtime", "Runtime"], ["revisions", "Revisions"],
 ];
 const settingsSections = [["providers", "Provider credentials"], ["jira", "Jira"], ["composio", "Composio"], ["github", "GitHub"]];
 const evaluationSections = [["scores", "Scores"], ["benchmarks", "Benchmarks"]];
@@ -361,11 +364,12 @@ function Factory({ factory, activate, refresh, view, file, stage, hook }) {
       {section === "runners" && <RunnerResources factory={factory}/>}
       {section === "webhooks" && <WebhookResources factory={factory}/>}
     </React.Suspense>
+    {section === "revisions" && <RevisionHistory key={factory.id} factory={factory} onChanged={refresh}/>}
     {section === "runtime" && <div className="factory-grid"><section className="panel configuration"><div className="section-heading"><h2>Runtime</h2></div>
       <dl><dt>Definition</dt><dd>Open Factory Spec {factory.version}</dd><dt>Version pin</dt><dd><code>{factory.digest.slice(0, 16)}</code></dd>
         <dt>Execution</dt><dd>{factory.mode === "demo" ? "Scripted demo" : "Model endpoint"}</dd><dt>Verification</dt><dd>{factory.verification ? "Docker runner enabled" : "Docker runner disabled"}</dd></dl>
-    </section><section className="panel configuration"><div className="section-heading"><h2>Repositories</h2></div>
-      {factory.projects.length ? factory.projects.map((item) => <p key={item.id}><GitBranch size={16}/> {item.name}</p>) : <p>New threads use a fresh Git workspace.</p>}
+    </section><section className="panel configuration"><div className="section-heading"><h2>Repositories</h2><a className="quiet-button" href="#/projects">View projects <ArrowRight size={15}/></a></div>
+      {factory.projects.length ? factory.projects.map((item) => <p key={item.id}><GitBranch size={16}/> {item.name}</p>) : <p>New threads use a fresh Git workspace.</p>}<p>Register local checkouts on the host with <code>BSF_PROJECTS</code>.</p>
     </section></div>}
   </>;
 }
@@ -690,7 +694,7 @@ function BlueprintPage({ factory, threads, start }) {
   const blueprint = workflows.find(({ id }) => id === selected) || workflows[0];
   return <><div className="page-heading"><div><h1>Blueprint</h1><p>Inspect the workflow and see where each thread is running.</p></div>
     {blueprint && <label className="picker"><Workflow size={16}/><select aria-label="View blueprint" value={blueprint.id} onChange={(event) => select(event.target.value)}>{workflows.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><ChevronDown size={13}/></label>}</div>
-    {blueprint ? <BlueprintView key={blueprint.id} blueprint={blueprint} threads={threads} workers={factory.workers} start={start}/> :
+    {blueprint ? <BlueprintView key={blueprint.id} blueprint={blueprint} threads={threads} workers={factory.workers} start={start} editable={factory.editable}/> :
       <p>Add a workflow in <a href="#/factory">Factory Studio</a> to see its blueprint here.</p>}
   </>;
 }
@@ -753,7 +757,7 @@ function App() {
   const view = params.get("view");
   const page = pages.find(([key]) => key === routePage) || pages[0];
   const path = ["threads", "chat"].includes(page[0]) && id && /^[\w-]+$/.test(id) ? threadPath(id) : null;
-  const start = (blueprintId, prompt) => { setError(""); setModal({ type: "new", blueprintId, prompt }); };
+  const start = (blueprintId, prompt, projectId) => { setError(""); setModal({ type: "new", blueprintId, prompt, projectId }); };
   function activate(id) {
     localStorage.blackarcFactory = id;
     setFactoryId(id);
@@ -900,13 +904,17 @@ function App() {
           activePage === "settings" ? <SettingsPage view={view} refresh={() => refresh((value) => value + 1)}/> :
           activePage === "chat" ? <WorkerChat key={factory.id} factory={factory} threads={conversations} create={create} busy={busy} view={view}/> :
           activePage === "blueprint" ? <BlueprintPage key={factory.id} factory={factory} threads={runs} start={start}/> :
-          activePage === "threads" ? <Threads factory={factory} threads={runs} start={start} view={view}/> :
+          activePage === "projects" ? <Projects factory={factory} runs={runs} start={start}/> :
+          activePage === "metrics" ? <Metrics key={factory.id} factory={factory} runs={runs} Rows={ThreadRows}/> :
+          activePage === "workers" ? <Workers factory={factory}/> :
+          activePage === "improvements" ? <Improvements factory={factory} runs={runs} start={start}/> :
+          activePage === "threads" ? <Threads factory={factory} threads={runs} start={start} view={view} project={params.get("project")}/> :
           <Overview key={factory.id} factory={factory} threads={runs} create={create} busy={busy}/>}
       </main>
     </div>
     {modal && factory && <Dialog key={modal.type + (modal.asset || "")} kind={modal.type} title={{ new: isNewChat ? "New conversation" : "New thread", search: "Quick search", spec: "OpenSpec change", patch: "Git patch", review: "Draft review", deliverable: "Deliverable preview", cancel: "Cancel thread", delivery: "Publish draft pull request", "retry-stage": "Retry stage" }[modal.type]} onClose={closeDialog}>
       {modal.type === "new" && (composerBlueprints.length ?
-        <Composer factory={factory} blueprints={composerBlueprints} initial={{ blueprintId: modal.blueprintId, prompt: modal.prompt, focus: true }} create={create} busy={busy}/> :
+        <Composer factory={factory} blueprints={composerBlueprints} initial={{ blueprintId: modal.blueprintId, prompt: modal.prompt, projectId: modal.projectId, focus: true }} create={create} busy={busy}/> :
         <p>Add a workflow in <a href="#/factory">Factory Studio</a> to start a run.</p>)}
       {modal.type === "search" && <Palette factory={factory} threads={threads} start={start} close={close}/>}
       {modal.type === "spec" && <Artifact endpoint={path + "/spec"}/>}

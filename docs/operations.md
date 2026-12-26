@@ -55,6 +55,10 @@ Start a workflow in **Overview** and follow its stages under **Threads**. For a 
 
 Open an earlier thread under **Past conversations** to continue it.
 
+Use **Projects** to find a repository’s runs or start a run with that repository selected. **Metrics** shows outcomes for runs started in the selected period and supports project and workflow filters. These views use the latest 500 threads returned for the factory. **Workers** links to each worker’s source, chat, and configuration. **Improve** surfaces failed, rejected, and input-blocked runs for investigation. Open the run to review the evidence, then draft a follow-up or compare results in **Evaluation**.
+
+In **Blueprint**, expand nested scopes to see their stages and transitions together. Use the stage navigator to jump to a stage’s scope. Selecting a stage or approval shows its current threads and outgoing paths, including configured rework routes. **Definition** opens the source in Factory Studio.
+
 **Factory** opens Factory Studio:
 
 | Tab | What you do there |
@@ -64,6 +68,9 @@ Open an earlier thread under **Past conversations** to continue it.
 | **Automations** | Schedule work |
 | **Tools & skills** | Inspect tools and bind MCP connections |
 | **Runtime** | See the active definition, execution mode, runner status, and available repositories |
+| **Revisions** | Compare source files and import pins, then optionally restore a saved snapshot |
+
+Factory revisions are saved source snapshots. Restoring one updates the active definition and scheduler configuration. Existing threads retain their pinned definitions. For factories managed on disk, use the host checkout to manage history.
 
 **Settings** manages instance-wide **Provider credentials**, **Composio**, and **GitHub**. Worker assignments, tool bindings, and the delivery policy belong to the factory definition.
 
