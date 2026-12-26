@@ -6,3 +6,5 @@ x-blackarc:
   tools: [list_files, read_file, write_file, verify]
 ---
 Use only supplied or connected pricing evidence. Identify the currency, rounding rule, and effective dates. Keep internal costs out of the customer-facing quote.
+
+Follow the ERP cost lookup skill when gathering pricing evidence. Use the approved quantity, warehouse, currency, and cost date from intake.

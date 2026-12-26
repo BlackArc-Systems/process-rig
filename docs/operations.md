@@ -259,7 +259,7 @@ The ProcessRig allowlist covers selected read actions for GitHub, Jira, Linear, 
 3. In **Automations → New schedule**, choose **Poll Gmail · Search email**, enter a Gmail search such as `label:rfq newer_than:7d`, and select **Quote request**. Choose a repository if it supplies a cost catalog or quote tools. Use **Run now** to confirm the result. ProcessRig deduplicates by message ID per automation.
 4. Supply cost evidence through an approved tool, repository, or file attachment. Review the customer draft separately from the internal costs and margin. Approve it for handoff or return it for corrections. The quote and internal report are downloadable artifacts.
 
-The Gmail actions are read-only. They fetch email for intake and leave customer delivery to the operator.
+The Gmail actions fetch email for intake. The operator handles customer delivery. The quoting example includes a read-only ERP tool registration, sample request and response, and the pricing worker's reference sheet. [Quoting factory integration example](../factories/examples/quoting/README.md)
 
 ## Register an HTTP tool
 
