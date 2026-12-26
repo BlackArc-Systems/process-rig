@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="592" viewBox="0 0 960 592" role="img" aria-labelledby="title description">
+  <title id="title">Anatomy of a factory folder</title>
+  <desc id="description">A factory folder is rooted at factory.yaml, which holds the settings and the optional blueprint. The blueprint references prompt files in stages and staffs its stages with workers. Workers use skills and can name a runner. Webhooks receive events, and automations match triggers and start threads. Scorers and benchmarks evaluate workers, stages, or whole tasks.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#456822"/>
+    </marker>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+      .lane { fill: #fffffb; stroke: #dfe2d5; }
+      .box { fill: #f2f3eb; stroke: #cbd0be; }
+      .label { fill: #456822; font: 700 12px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 1.2px; }
+      .heading { fill: #1a1e16; font-size: 18px; font-weight: 700; }
+      .detail { fill: #515b49; font-size: 14px; }
+      .wire { fill: none; stroke: #456822; stroke-width: 1.8; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect width="960" height="592" rx="22" fill="#f7f7f2"/>
+  <rect x="24" y="22" width="912" height="124" rx="16" class="lane"/>
+  <rect x="24" y="176" width="912" height="238" rx="16" class="lane"/>
+  <rect x="24" y="444" width="912" height="124" rx="16" class="lane"/>
+  <text x="44" y="47" class="label">INTAKE</text>
+  <text x="44" y="201" class="label">WORKFLOW AND TEAM</text>
+  <text x="44" y="469" class="label">EVALUATION</text>
+
+  <g class="box">
+    <rect x="44" y="60" width="270" height="70" rx="11"/>
+    <rect x="345" y="60" width="270" height="70" rx="11"/>
+    <rect x="44" y="216" width="240" height="70" rx="11"/>
+    <rect x="360" y="216" width="240" height="70" rx="11"/>
+    <rect x="676" y="216" width="240" height="70" rx="11"/>
+    <rect x="432" y="328" width="220" height="70" rx="11"/>
+    <rect x="676" y="328" width="240" height="70" rx="11"/>
+    <rect x="44" y="482" width="270" height="70" rx="11"/>
+    <rect x="345" y="482" width="270" height="70" rx="11"/>
+  </g>
+
+  <path class="wire" d="M314 95H344"/>
+  <path class="wire" d="M480 130V215"/>
+  <path class="wire" d="M360 251H285"/>
+  <path class="wire" d="M600 251H675"/>
+  <path class="wire" d="M796 286V327"/>
+  <path class="wire" d="M700 286V306H542V327"/>
+  <path class="wire" stroke-dasharray="5 4" d="M179 482V444H396V287"/>
+  <path class="wire" style="marker-end: none" stroke-dasharray="5 4" d="M396 482V444"/>
+
+  <g class="heading">
+    <text x="60" y="89">webhooks/</text>
+    <text x="361" y="89">automations/</text>
+    <text x="60" y="245">stages/</text>
+    <text x="376" y="245">factory.yaml</text>
+    <text x="692" y="245">workers/</text>
+    <text x="448" y="357">runners/</text>
+    <text x="692" y="357">skills/</text>
+    <text x="60" y="511">scorers/</text>
+    <text x="361" y="511">benchmarks/</text>
+  </g>
+  <g class="detail">
+    <text x="60" y="112">Inbound event sources</text>
+    <text x="361" y="112">Triggers, targets, and task text</text>
+    <text x="60" y="268">Stage prompt files</text>
+    <text x="376" y="268">Settings and blueprint</text>
+    <text x="692" y="268">Roles, one is the foreman</text>
+    <text x="448" y="380">Execution environments</text>
+    <text x="692" y="380">Reusable instructions</text>
+    <text x="60" y="534">Rate real output with a rubric</text>
+    <text x="361" y="534">Replay tasks, compare models</text>
+    <text x="494" y="167">start threads</text>
+    <text x="292" y="241">prompts</text>
+    <text x="612" y="241">staffs</text>
+    <text x="808" y="312">use</text>
+    <text x="555" y="301">run in</text>
+    <text x="410" y="435">evaluate stages, workers, or whole tasks</text>
+  </g>
+</svg>

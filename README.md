@@ -313,6 +313,7 @@ Validate the checkout in CI with `npm ci`, `npm run validate`, `npm test`, and `
 
 | Guide | What it covers |
 | --- | --- |
+| [Documentation index](docs/README.md) | Start here: every guide and common tasks |
 | [Operations](docs/operations.md) | Workspace tour, models, workers, automations, hooks, runners, delivery |
 | [systemd deployment](docs/systemd.md) | Service accounts, private access, recovery |
 | [Enterprise evaluation](docs/enterprise.md) | Access, data flow, permissions, backups |

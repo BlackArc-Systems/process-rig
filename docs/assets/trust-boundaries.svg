@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="530" viewBox="0 0 960 530" role="img" aria-labelledby="title description">
+  <title id="title">ProcessRig trust boundaries and data flow</title>
+  <desc id="description">The control plane and its data directory sit in the center. Task and worker context goes to the model endpoint. Workspace contents and the verification command go to the Docker runner. Requested arguments and account context go to Composio, MCP, and HTTP tools. Feed reads and Jira JQL searches go to event sources, and matching context comes back. A reviewed patch goes to GitHub as a branch and draft pull request.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10Z" fill="#456822"/>
+    </marker>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+      .lane { fill: #fffffb; stroke: #dfe2d5; }
+      .box { fill: #f2f3eb; stroke: #cbd0be; }
+      .label { fill: #456822; font: 700 12px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 1.2px; }
+      .heading { fill: #1a1e16; font-size: 18px; font-weight: 700; }
+      .detail { fill: #515b49; font-size: 14px; }
+      .wire { fill: none; stroke: #456822; stroke-width: 1.8; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect width="960" height="530" rx="22" fill="#f7f7f2"/>
+
+  <g class="box">
+    <rect x="24" y="24" width="292" height="92" rx="11"/>
+    <rect x="334" y="24" width="292" height="92" rx="11"/>
+    <rect x="644" y="24" width="292" height="92" rx="11"/>
+    <rect x="124" y="414" width="330" height="92" rx="11"/>
+    <rect x="506" y="414" width="330" height="92" rx="11"/>
+  </g>
+
+  <rect x="24" y="200" width="912" height="132" rx="16" class="lane"/>
+  <text x="44" y="224" class="label">YOUR DEPLOYMENT HOST</text>
+  <g class="box">
+    <rect x="44" y="238" width="420" height="76" rx="11"/>
+    <rect x="496" y="238" width="420" height="76" rx="11"/>
+  </g>
+  <path class="wire" d="M464 276H495"/>
+
+  <path class="wire" d="M170 200V117"/>
+  <path class="wire" d="M480 200V117"/>
+  <path class="wire" d="M790 200V117"/>
+  <path class="wire" marker-start="url(#arrow)" d="M289 332V413"/>
+  <path class="wire" d="M671 332V413"/>
+
+  <g class="heading">
+    <text x="40" y="53">Model endpoint</text>
+    <text x="350" y="53">Docker runner</text>
+    <text x="660" y="53">Composio, MCP, HTTP</text>
+    <text x="60" y="269">Control plane</text>
+    <text x="512" y="269">Data directory</text>
+    <text x="140" y="443">Event sources</text>
+    <text x="522" y="443">GitHub</text>
+  </g>
+  <g class="detail">
+    <text x="40" y="78">Profile key held on the server,</text>
+    <text x="40" y="100">or a local endpoint</text>
+    <text x="350" y="78">Containers have no network;</text>
+    <text x="350" y="100">verification writes are discarded</text>
+    <text x="660" y="78">Registered endpoint and</text>
+    <text x="660" y="100">factory binding</text>
+    <text x="180" y="148">Task and worker</text>
+    <text x="180" y="170">context, files</text>
+    <text x="490" y="148">Workspace and</text>
+    <text x="490" y="170">verify command</text>
+    <text x="800" y="148">Arguments and</text>
+    <text x="800" y="170">account context</text>
+    <text x="60" y="295">Server-held credentials, shared operator identity</text>
+    <text x="512" y="295">Revisions, prompts, workspaces, activity</text>
+    <text x="300" y="368">Read requests out,</text>
+    <text x="300" y="390">matching context in</text>
+    <text x="682" y="368">Reviewed patch</text>
+    <text x="682" y="390">on a branch</text>
+    <text x="140" y="468">HTTP feeds or Jira JQL search,</text>
+    <text x="140" y="490">limited to approved data</text>
+    <text x="522" y="468">Draft pull request, repository-scoped</text>
+    <text x="522" y="490">permissions. A branch can trigger CI.</text>
+  </g>
+</svg>

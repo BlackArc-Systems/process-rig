@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="630" viewBox="0 0 960 630" role="img" aria-labelledby="title description">
+  <title id="title">ProcessRig systemd deployment topology</title>
+  <desc id="description">The operator browser reaches the control plane in one of two ways. A TLS proxy forwards to the control plane on 127.0.0.1 port 7310. Or Tailscale Serve over HTTPS forwards to the tailnet gateway, processrig-tailnet.service, on 127.0.0.1 port 17310, which forwards to the control plane, processrig.service, on 127.0.0.1 port 7310. The control plane keeps its state in a data directory. An optional separate runner host runs processrig-runner.service on 127.0.0.1 port 7311 with Docker, reached over HTTPS through a TLS proxy.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#456822"/>
+    </marker>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+      .lane { fill: #fffffb; stroke: #dfe2d5; }
+      .box { fill: #f2f3eb; stroke: #cbd0be; }
+      .label { fill: #456822; font: 700 12px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 1.2px; }
+      .heading { fill: #1a1e16; font-size: 18px; font-weight: 700; }
+      .detail { fill: #515b49; font-size: 14px; }
+      .wire { fill: none; stroke: #456822; stroke-width: 1.8; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect width="960" height="630" rx="22" fill="#f7f7f2"/>
+  <rect x="24" y="22" width="912" height="206" rx="16" class="lane"/>
+  <rect x="24" y="244" width="912" height="232" rx="16" class="lane"/>
+  <rect x="24" y="492" width="912" height="116" rx="16" class="lane"/>
+  <text x="44" y="47" class="label">ACCESS: PICK ONE PATH</text>
+  <text x="44" y="269" class="label">PROCESSRIG HOST</text>
+  <text x="44" y="517" class="label">RUNNER HOST (OPTIONAL)</text>
+
+  <g class="box">
+    <rect x="44" y="96" width="196" height="70" rx="11"/>
+    <rect x="316" y="58" width="270" height="70" rx="11"/>
+    <rect x="316" y="142" width="270" height="70" rx="11"/>
+    <rect x="316" y="284" width="270" height="90" rx="11"/>
+    <rect x="642" y="284" width="274" height="90" rx="11"/>
+    <rect x="676" y="396" width="240" height="66" rx="11"/>
+    <rect x="316" y="524" width="270" height="70" rx="11"/>
+    <rect x="642" y="524" width="274" height="70" rx="11"/>
+  </g>
+
+  <path class="wire" d="M240 116H278V93H315"/>
+  <path class="wire" d="M240 146H278V177H315"/>
+  <path class="wire" d="M586 93H779V283"/>
+  <path class="wire" d="M451 212V283"/>
+  <path class="wire" d="M586 329H641"/>
+  <path class="wire" d="M796 374V395"/>
+  <path class="wire" stroke-dasharray="5 4" d="M658 374V451H451V523"/>
+  <path class="wire" d="M586 559H641"/>
+
+  <g class="heading">
+    <text x="60" y="125">Operator browser</text>
+    <text x="332" y="87">TLS proxy</text>
+    <text x="332" y="171">Tailscale Serve</text>
+    <text x="332" y="313">Tailnet gateway</text>
+    <text x="658" y="313">Control plane</text>
+    <text x="692" y="421">Data directory</text>
+    <text x="332" y="553">TLS proxy</text>
+    <text x="658" y="553">Verification runner</text>
+  </g>
+  <g class="detail">
+    <text x="60" y="148">Or local, on loopback</text>
+    <text x="332" y="112">Shared groups, operator token</text>
+    <text x="332" y="196">Single owner, HTTPS :7310</text>
+    <text x="332" y="338">processrig-tailnet.service</text>
+    <text x="332" y="360">127.0.0.1:17310</text>
+    <text x="658" y="338">processrig.service</text>
+    <text x="658" y="360">127.0.0.1:7310</text>
+    <text x="692" y="445">/var/lib/processrig or .blackarc/</text>
+    <text x="332" y="578">For cross-host traffic</text>
+    <text x="658" y="578">processrig-runner.service</text>
+    <text x="794" y="82" text-anchor="end">forwards to 127.0.0.1:7310</text>
+    <text x="465" y="252">forwards to :17310</text>
+    <text x="465" y="442">HTTPS + runner token</text>
+    <text x="465" y="512">Docker on this host, runner on 127.0.0.1:7311</text>
+  </g>
+</svg>

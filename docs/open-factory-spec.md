@@ -1,14 +1,40 @@
 # Open Factory Spec compatibility
 
-Open Factory Spec (OFS) defines a factory's workers, workflow, execution settings, intake, and evaluation in YAML and Markdown. ProcessRig implements that format as a self-hosted runtime. A factory definition describes the system that does the work. OpenSpec provides the proposal, design, requirements, and tasks for an individual software change. [Warp’s OFS announcement](https://www.warp.dev/blog/introducing-the-open-factory-spec-an-open-specification-for-software-factories) · [OpenSpec](https://github.com/Fission-AI/OpenSpec)
+Open Factory Spec (OFS) defines a factory's workers, workflow, execution settings, intake, and evaluation in YAML and Markdown. ProcessRig implements that format as a self-hosted runtime. This guide shows how to write a factory, run it, and control what it can do.
 
-ProcessRig validates files against the public `0.2.0` schemas from upstream commit `131a6e04ef01c287967a0470a55a9cf48b05b907`. Warp's example repository also includes definitions for its `v1alpha1` runtime schema. When adapting an example, check the public schema and the execution settings before importing it. [Upstream specification at that commit](https://github.com/warpdotdev/open-factory-spec/blob/131a6e04ef01c287967a0470a55a9cf48b05b907/SPEC.md) · [Vendored specification](../reference/open-factory-spec/SPEC.md) · [Upstream repository](https://github.com/warpdotdev/open-factory-spec)
+A factory definition describes the system that does the work. [OpenSpec](https://github.com/Fission-AI/OpenSpec) provides the proposal, design, requirements, and tasks for an individual software change. See [Warp’s OFS announcement](https://www.warp.dev/blog/introducing-the-open-factory-spec-an-open-specification-for-software-factories) for background.
 
-The compatibility ledger lists the runtime behavior and operator boundaries for each specification section. [OFS compatibility ledger](ofs-compatibility-ledger.md)
+> [!IMPORTANT]
+> ProcessRig validates files against the public `0.2.0` schemas from upstream commit `131a6e04ef01c287967a0470a55a9cf48b05b907`. Warp's example repository also includes definitions for its `v1alpha1` runtime schema. When adapting an example, check the public schema and the execution settings before importing it.
+
+| Reference | Link |
+| --- | --- |
+| Upstream specification at that commit | [SPEC.md on GitHub](https://github.com/warpdotdev/open-factory-spec/blob/131a6e04ef01c287967a0470a55a9cf48b05b907/SPEC.md) |
+| Vendored specification | [reference/open-factory-spec/SPEC.md](../reference/open-factory-spec/SPEC.md) |
+| Upstream repository | [warpdotdev/open-factory-spec](https://github.com/warpdotdev/open-factory-spec) |
+| Runtime behavior and operator boundaries, by specification section | [OFS compatibility ledger](ofs-compatibility-ledger.md) |
+
+**On this page:** [Factory anatomy](#factory-anatomy) · [Start locally](#start-with-a-local-factory) · [Resources](#what-the-files-describe) · [Shared components](#reuse-components-from-a-git-source) · [Extensions](#processrig-extensions) · [Repositories](#attach-local-repositories) · [Runners](#choose-an-execution-environment) · [Webhooks](#receive-an-authenticated-webhook) · [Access and hooks](#control-access-and-delivery) · [Evaluation](#evaluate-a-factory)
+
+## Factory anatomy
+
+A factory is a folder rooted at `factory.yaml`. Each subfolder holds one kind of resource.
+
+![Anatomy of a factory folder: webhooks and automations start threads, factory.yaml references stage prompts and staffs workers, workers use skills and runners, and scorers and benchmarks evaluate](assets/factory-anatomy.svg)
 
 ## Start with a local factory
 
-A small factory needs `factory.yaml` and a worker definition. For this example, create the following files in the same directory tree.
+A small factory needs `factory.yaml` and a worker definition. For this example, create both files in the same directory tree.
+
+```text
+release-review/
+├── factory.yaml
+└── workers/
+    └── reviewer/
+        └── worker.md
+```
+
+### 1. Write the factory file
 
 ```yaml
 # factory.yaml
@@ -32,6 +58,8 @@ blueprint:
       to: end
 ```
 
+### 2. Add the worker
+
 Save this file as `workers/reviewer/worker.md`.
 
 ```markdown
@@ -43,15 +71,28 @@ Compare each acceptance criterion with the available evidence.
 Record missing evidence and proposed next steps.
 ```
 
-Run the CLI against the directory or open **Factory → Blueprint & files → Import factory** and select the folder that contains `factory.yaml`. Inspect the generated graph before starting a run. Demo mode uses scripted workers. To execute the real worker instructions, assign a model in **Factory → Worker models** or provide a default model for its provider. [Model setup](operations.md#configure-model-backed-work)
+### 3. Validate the folder
 
 ```sh
 npm run validate -- /path/to/local-factory --json
 ```
 
+### 4. Import and run
+
+Open **Factory → Blueprint & files → Import factory** and select the folder that contains `factory.yaml`. You can also run the CLI against the directory, as in step 3. Inspect the generated graph before starting a run.
+
+> [!NOTE]
+> Demo mode uses scripted workers. To execute the real worker instructions, assign a model in **Factory → Worker models** or provide a default model for its provider. See [Model setup](operations.md#configure-model-backed-work).
+
+![Factory Studio with the visual blueprint editor and source file tools](assets/factory-studio.png)
+
+### The bundled coding factory
+
 The bundled coding factory assigns three stages to Plumb, Rivet, and Folio. It includes a Node runner, a disabled webhook template, a handoff skill in Folio's worker directory, a change evidence scorer, and a release notes benchmark suite. [Bundled factory source](../factories/minimal/)
 
 ## What the files describe
+
+The [factory anatomy](#factory-anatomy) diagram shows how these resources connect.
 
 | OFS resource | What it describes |
 | --- | --- |
@@ -65,15 +106,23 @@ The bundled coding factory assigns three stages to Plumb, Rivet, and Folio. It i
 | Scorers and benchmarks | A scorer classifies actual output against a rubric. A benchmark replays defined tasks to compare configurations. |
 | Shared imports | Select reusable components from operator-registered Git sources. The factory records which commit and components it resolved. |
 
+### Delegation without a blueprint
+
 A factory without a blueprint can delegate through its workers. A worker's `spawnableBy` list names the workers allowed to delegate to it. For a regular worker, omitting the list allows the foreman to delegate. Use `[]` to disable delegation to that worker. Blueprint factories take staffing and delegation from their workflow graph.
 
 ## Reuse components from a Git source
+
+A factory can import workers, skills, and other resources from a Git repository on the same host.
+
+### Register the source
 
 Map the source repository identity to the path of a local Git repository on the ProcessRig host. This `.env` entry makes `github.com:example/workflows` available to import declarations.
 
 ```sh
 BSF_OFS_SHARED_SOURCES='{"github.com:example/workflows":"/srv/git/workflows.git"}'
 ```
+
+### Declare the import
 
 Save a file such as `imports/release.yaml` in the consuming factory. This example selects `workers/release-reviewer/worker.md` at a source tag named `v1.0.0`.
 
@@ -83,13 +132,30 @@ workers:
   include: [release-reviewer]
 ```
 
+### Refer to imported components
+
 In YAML, refer to the selected worker as `release/release-reviewer`. An in-place override lives at `workers/@release/release-reviewer/worker.md`. Use a commit SHA for an explicit reproducible source. A branch wins when a branch and a tag share a name. With the ref omitted, ProcessRig uses the registered repository's `origin/HEAD`, then its local `HEAD`. The resolver reads committed files from registered local Git sources without fetching or reading working-tree edits. [Upstream shared components](../reference/open-factory-spec/SPEC.md#41-shared-factory-components)
 
 Imports support workers, runners, automations, scorers, settings, blueprints, and skills. Use `bundles` to select a named group from the source export manifest. A selected blueprint or settings block takes effect through `extends`. Imported blueprints can be customized with supported prompt parameters, worker staffing, and gate overrides. Warp-hosted catalogs and shared model routers require a runtime that implements those services.
 
-In an editable factory, open **Factory → Imports → Add import**, enter the alias, and select **Create import file → Add file**. Edit the generated YAML in **Blueprint & files**, then select **Save changes**. The Imports page shows the resolved commit and component source paths. Select **Add local override** next to a component to open its canonical local file.
+### Add an import in Factory Studio
 
-A saved editable revision keeps its resolved commits across server restarts. Use **Refresh refs** in Imports to resolve updated branches and activate a new revision. Saving source also resolves the declared refs again. For a factory managed directly on disk, use explicit commit SHAs if startup must resolve the same sources every time.
+In an editable factory:
+
+1. Open **Factory → Imports → Add import**.
+2. Enter the alias, and select **Create import file → Add file**.
+3. Edit the generated YAML in **Blueprint & files**, then select **Save changes**.
+
+The Imports page shows the resolved commit and component source paths. Select **Add local override** next to a component to open its canonical local file.
+
+### Pinned revisions
+
+A saved editable revision keeps its resolved commits across server restarts. Use **Refresh refs** in Imports to resolve updated branches and activate a new revision. Saving source also resolves the declared refs again.
+
+> [!TIP]
+> For a factory managed directly on disk, use explicit commit SHAs if startup must resolve the same sources every time.
+
+### Validate with server registrations
 
 To validate using the server's `.env` registrations from the ProcessRig checkout, run the CLI with that environment file.
 
@@ -100,6 +166,8 @@ node --env-file-if-exists=.env apps/cli/src/index.mjs validate /path/to/local-fa
 ## ProcessRig extensions
 
 Keep runtime-specific settings under `x-blackarc`. ProcessRig uses extensions for direct worker chat, per-factory project and tool bindings, configured event feeds, and parallel stages. Register endpoints and credentials on the host or in the applicable Settings panel. [Operations](operations.md)
+
+### Parallel stages
 
 For a parallel scope, put `x-blackarc.parallel: true` on a nested stage and set its child stages' exits to `end`. A child can declare a sibling dependency with `x-blackarc.needs`. Ready branches work in separate copies of the workspace. A join reports overlapping paths as a conflict. Put approvals on the enclosing scope so the review takes place after successful joins. [Parallel branches](operations.md#parallel-branches)
 
@@ -115,6 +183,8 @@ When a factory lists multiple forges, specify each repository's `codeForge`. `re
 
 ## Choose an execution environment
 
+### Define a runner
+
 Put a named environment in `runners/<id>.yaml` and reference its ID with `runner` in the worker frontmatter or `workerDefaults` in `factory.yaml`. This example uses a local Docker image for the worker's `verify` tool.
 
 ```yaml
@@ -129,9 +199,18 @@ setupCommands:
   - node --version
 ```
 
-Pull the image on the ProcessRig host and approve it in `BSF_RUNNER_IMAGES='["node:22-bookworm-slim"]'`. The existing `BSF_RUNNER_IMAGE` also approves that one image. The image needs `/bin/sh` and GNU `tar`. ProcessRig copies the workspace into a disposable local Linux container as an archive capped at 32 MiB. Setup commands run in that private copy before verification, with networking disabled. ProcessRig caps a named runner at 16 vCPUs and 32 GB of memory. The standalone remote runner is an instance default for requests without a named runner. macOS, Windows, computer-use capability, and private registry credentials expressed in runner files require a different runtime. [Verification runner](operations.md#verification-runner)
+### Approve the image
+
+Pull the image on the ProcessRig host and approve it in `BSF_RUNNER_IMAGES='["node:22-bookworm-slim"]'`. The existing `BSF_RUNNER_IMAGE` also approves that one image. The image needs `/bin/sh` and GNU `tar`. ProcessRig copies the workspace into a disposable local Linux container as an archive capped at 32 MiB. Setup commands run in that private copy before verification, with networking disabled. ProcessRig caps a named runner at 16 vCPUs and 32 GB of memory.
+
+See [Verification runner](operations.md#verification-runner).
+
+> [!WARNING]
+> The standalone remote runner is an instance default for requests without a named runner. macOS, Windows, computer-use capability, and private registry credentials expressed in runner files require a different runtime.
 
 ## Receive an authenticated webhook
+
+### 1. Define the webhook
 
 Save the ingress definition as `webhooks/release-request.yaml`.
 
@@ -143,7 +222,13 @@ x-blackarc:
   contextPath: release.summary
 ```
 
-Set `BSF_WEBHOOK_SECRETS='{"release_intake":"RELEASE_INTAKE_TOKEN"}'` on the ProcessRig host. Set `RELEASE_INTAKE_TOKEN` separately to a secret at least 24 characters long. Then add `automations/review-intake/automation.md`.
+### 2. Set the secret
+
+Set `BSF_WEBHOOK_SECRETS='{"release_intake":"RELEASE_INTAKE_TOKEN"}'` on the ProcessRig host. Set `RELEASE_INTAKE_TOKEN` separately to a secret at least 24 characters long.
+
+### 3. Add the automation
+
+Then add `automations/review-intake/automation.md`.
 
 ```markdown
 ---
@@ -159,17 +244,39 @@ triggers:
 Review the release evidence and report open acceptance criteria.
 ```
 
+### 4. Send an event
+
 Send JSON to `POST /api/v1/webhooks/<factory-id>/release-request` with `Authorization: Bearer <secret>` and a stable `X-Delivery-Id`. This automation only matches payloads with a Boolean `true` at `release.ready`. `contextPath` selects one string field for the run's context. A stage target runs that stage and any nested stages, then ends. To launch a whole named workflow instead, set `x-blackarc.blueprintId` in place of `stage`.
 
-The endpoint supports bearer tokens, `?token=` for URL token mode, and `github` or `hmac-sha256` signature modes using `X-Hub-Signature-256` over the raw request body. The GitHub scheme requires `X-GitHub-Delivery` by default. Signed requests are deduplicated by the authenticated body bytes, so changing an unsigned delivery header does not start another run. Use a narrowly scoped HTTPS reverse proxy route to expose external intake. The owner-only gateway does not publish webhook endpoints. [Deployment](systemd.md)
+### Authentication modes
+
+The endpoint supports bearer tokens, `?token=` for URL token mode, and `github` or `hmac-sha256` signature modes using `X-Hub-Signature-256` over the raw request body. The GitHub scheme requires `X-GitHub-Delivery` by default. Signed requests are deduplicated by the authenticated body bytes, so changing an unsigned delivery header does not start another run.
+
+> [!WARNING]
+> Use a narrowly scoped HTTPS reverse proxy route to expose external intake. The owner-only gateway does not publish webhook endpoints. See [Deployment](systemd.md).
 
 ## Control access and delivery
 
+| Setting | Effect |
+| --- | --- |
+| `x-blackarc.governance.requireSpecApproval` | Require a spec-driven blueprint with a gate on the first stage. |
+| `x-blackarc.governance.allowAutomaticDelivery` | Control automatic GitHub delivery. |
+| `x-blackarc.governance.protectedPaths` | Block worker writes and deletes on selected paths. |
+| `networkPolicy` | Limit eligible tool endpoints by host. |
+
+### Approval and delivery
+
 In `factory.yaml`, set `x-blackarc.governance.requireSpecApproval: true` to require a spec-driven blueprint with an unconditional first-stage gate and block launching other workflows or standalone chat. Set `x-blackarc.governance.allowAutomaticDelivery: false` to disallow the factory's automatic GitHub delivery setting. Manual publishing still requires an eligible thread and a configured destination. The **Governance** page shows the declared policy and recorded audit events for the selected factory.
+
+### Protected paths
 
 Use `x-blackarc.governance.protectedPaths` to prevent worker write and delete tools from changing selected repository paths. Use relative paths such as `LICENSE` for a file or `policy` for a directory and its descendants.
 
+### Network policy
+
 Factory and worker `networkPolicy` entries limit eligible MCP, Composio, and custom HTTP tool endpoints. A worker must satisfy both policies. The factory policy also applies to automation feeds, tool polls, and GitHub delivery. List literal hostnames or IP addresses in `allowedHosts` and `deniedHosts`. An empty policy blocks those integrations. Docker verification has its own network isolation. Worker and scorer inference use the host's configured model endpoints, which are exempt from this policy.
+
+### Unsupported features
 
 Runs requesting an unsupported hook format, worker secret injection, or an external harness stop with a policy error. Bind service credentials through the configured connections. [Operator settings](operations.md)
 
@@ -192,6 +299,8 @@ The `preToolUse` event matches an exact tool name and, if provided, a repository
 
 Use scorers to rate output from a real thread. Use benchmarks when you want to run the same test cases with different worker model configurations. Both are stored with the factory source and produce results you can inspect after a run.
 
+### Score real threads
+
 To evaluate the `review` stage in the starter factory, add `scorers/release-quality/scorer.md`.
 
 ```markdown
@@ -213,8 +322,15 @@ acceptance criterion and identifies where the evidence is insufficient.
 
 Each scorer targets workers, stages, or the whole task. A judge uses the Markdown rubric and picks one of the configured labels. Set `scorerDefaults.model` in the factory or `model` in an individual scorer to choose the judge model independently. For a scorer based on recorded verification commands, set `x-blackarc.method: verification` in its frontmatter. A verification scorer uses observed exit codes. Eligible model-backed threads score automatically on completion according to the scorer's `samplingRate` percentage. Set it to `0` for manual scoring only. To score a completed thread manually, open **Evaluation → Scores**, select the scorer and thread, then select **Score thread**.
 
+### Benchmark configurations
+
 Add a benchmark under `benchmarks/<id>/suite.yaml` and put each listed task under `benchmarks/<id>/tasks/<task-id>.yaml`. Give the suite one target (`worker`, `stage`, or `scopeMode: task`) and give each task a `title`, `prompt`, and `successCriteria`. A stage target includes its nested stages. A task benchmark runs the declared workflow or starts with the foreman when the factory has no blueprint. Each configuration can override a worker's model.
 
 If a task depends on repository contents, pin each repository's exact starting commit in `startingRepoRefs` and register a local mapping for it. Each task can pin up to eight repositories. The first pinned repository is the primary workspace. The others are available for reading. `x-blackarc.projectId` specifies the first project when needed. Each task and configuration combination is one trial, and each suite can contain up to 48 trials. [Evaluation format](../reference/open-factory-spec/SPEC.md)
 
-Start a suite in **Evaluation → Benchmarks** with **Run benchmark**. Workflow benchmark runs stop at human approval gates. Benchmark trials run against isolated workspaces and keep GitHub publishing and external worker integrations disabled. A hosted judge or worker model receives the trial inputs sent to that provider. Use a local provider when those inputs must stay on your infrastructure. [Model setup](operations.md#configure-model-backed-work)
+### Run a suite
+
+Start a suite in **Evaluation → Benchmarks** with **Run benchmark**. Workflow benchmark runs stop at human approval gates. Benchmark trials run against isolated workspaces and keep GitHub publishing and external worker integrations disabled.
+
+> [!WARNING]
+> A hosted judge or worker model receives the trial inputs sent to that provider. Use a local provider when those inputs must stay on your infrastructure. [Model setup](operations.md#configure-model-backed-work)

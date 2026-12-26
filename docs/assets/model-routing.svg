@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="520" viewBox="0 0 960 520" role="img" aria-labelledby="title description">
+  <title id="title">How workers reach models</title>
+  <desc id="description">A worker picks a provider profile from its own file, then from its role setting, then from the default. Each named profile in BSF_PROVIDERS has a protocol type: openai for Chat Completions, openai-responses, chatgpt-plan, anthropic, or gemini.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#456822"/>
+    </marker>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+      .lane { fill: #fffffb; stroke: #dfe2d5; }
+      .box { fill: #f2f3eb; stroke: #cbd0be; }
+      .label { fill: #456822; font: 700 12px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 1.2px; }
+      .heading { fill: #1a1e16; font-size: 18px; font-weight: 700; }
+      .name { fill: #1a1e16; font: 700 15px ui-monospace, Menlo, Consolas, monospace; }
+      .detail { fill: #515b49; font-size: 14px; }
+      .wire { fill: none; stroke: #456822; stroke-width: 1.8; marker-end: url(#arrow); }
+      .line { fill: none; stroke: #456822; stroke-width: 1.8; }
+    </style>
+  </defs>
+
+  <rect width="960" height="520" rx="22" fill="#f7f7f2"/>
+  <rect x="24" y="22" width="912" height="154" rx="16" class="lane"/>
+  <text x="44" y="47" class="label">WHICH PROFILE A WORKER USES · FIRST MATCH WINS</text>
+  <rect x="44" y="62" width="272" height="96" rx="11" class="box"/>
+  <text x="60" y="90" class="heading">1. Worker file</text>
+  <text x="60" y="116" class="detail">model: "profile-id:model-id"</text>
+  <text x="60" y="138" class="detail">or x-blackarc.provider</text>
+  <rect x="344" y="62" width="272" height="96" rx="11" class="box"/>
+  <text x="360" y="90" class="heading">2. Role setting</text>
+  <text x="360" y="116" class="detail">BSF_PROVIDER_* or a</text>
+  <text x="360" y="138" class="detail">qualified BSF_MODEL_*</text>
+  <rect x="644" y="62" width="272" height="96" rx="11" class="box"/>
+  <text x="660" y="90" class="heading">3. Default</text>
+  <text x="660" y="116" class="detail">BSF_DEFAULT_PROVIDER,</text>
+  <text x="660" y="138" class="detail">else legacy, else first</text>
+  <path class="wire" d="M316 110H343"/>
+  <path class="wire" d="M616 110H643"/>
+  <path class="wire" d="M480 176V205"/>
+  <rect x="24" y="206" width="912" height="100" rx="16" class="lane"/>
+  <text x="44" y="231" class="label">NAMED PROFILE IN BSF_PROVIDERS</text>
+  <rect x="44" y="242" width="872" height="48" rx="11" class="box"/>
+  <text x="480" y="271" class="detail" text-anchor="middle">type  ·  baseUrl  ·  label  ·  apiKeyEnv  ·  models  ·  defaultModel  ·  maxOutputTokens</text>
+  <rect x="24" y="336" width="912" height="162" rx="16" class="lane"/>
+  <text x="146" y="361" class="label">PROTOCOL TYPE</text>
+  <path class="line" d="M480 306V322"/>
+  <path class="line" d="M130 322H830"/>
+  <path class="wire" d="M130 322V371"/>
+  <path class="wire" d="M305 322V371"/>
+  <path class="wire" d="M480 322V371"/>
+  <path class="wire" d="M655 322V371"/>
+  <path class="wire" d="M830 322V371"/>
+  <rect x="44" y="372" width="172" height="112" rx="11" class="box"/>
+  <text x="56" y="395" class="name">openai</text>
+  <text x="56" y="418" class="detail" style="font-size:13px">Chat Completions:</text>
+  <text x="56" y="436" class="detail" style="font-size:13px">OpenAI, Ollama,</text>
+  <text x="56" y="454" class="detail" style="font-size:13px">vLLM, LM Studio,</text>
+  <text x="56" y="472" class="detail" style="font-size:13px">gateways</text>
+  <rect x="219" y="372" width="172" height="112" rx="11" class="box"/>
+  <text x="231" y="395" class="name">openai-responses</text>
+  <text x="231" y="418" class="detail" style="font-size:13px">Responses API:</text>
+  <text x="231" y="436" class="detail" style="font-size:13px">OpenAI and</text>
+  <text x="231" y="454" class="detail" style="font-size:13px">compatible</text>
+  <text x="231" y="472" class="detail" style="font-size:13px">gateways</text>
+  <rect x="394" y="372" width="172" height="112" rx="11" class="box"/>
+  <text x="406" y="395" class="name">chatgpt-plan</text>
+  <text x="406" y="418" class="detail" style="font-size:13px">Responses API with</text>
+  <text x="406" y="436" class="detail" style="font-size:13px">a Sign in with</text>
+  <text x="406" y="454" class="detail" style="font-size:13px">ChatGPT token</text>
+  <text x="406" y="472" class="detail" style="font-size:13px">held on the host</text>
+  <rect x="569" y="372" width="172" height="112" rx="11" class="box"/>
+  <text x="581" y="395" class="name">anthropic</text>
+  <text x="581" y="418" class="detail" style="font-size:13px">Messages API</text>
+  <text x="581" y="454" class="detail" style="font-size:13px">Default key:</text>
+  <text x="581" y="472" class="detail" style="font-size:13px">ANTHROPIC_API_KEY</text>
+  <rect x="744" y="372" width="172" height="112" rx="11" class="box"/>
+  <text x="756" y="395" class="name">gemini</text>
+  <text x="756" y="418" class="detail" style="font-size:13px">Gemini Developer</text>
+  <text x="756" y="436" class="detail" style="font-size:13px">API with function</text>
+  <text x="756" y="454" class="detail" style="font-size:13px">calling</text>
+  <text x="756" y="472" class="detail" style="font-size:13px">GEMINI_API_KEY</text>
+</svg>

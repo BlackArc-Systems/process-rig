@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="406" viewBox="0 0 960 406" role="img" aria-labelledby="title description">
+  <title id="title">Ways to start a thread</title>
+  <desc id="description">Schedules, polled event feeds and Jira searches, webhooks, scheduled Composio Gmail searches, and lifecycle hooks can each start a thread that runs a workflow or worker.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#456822"/>
+    </marker>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+      .lane { fill: #fffffb; stroke: #dfe2d5; }
+      .box { fill: #f2f3eb; stroke: #cbd0be; }
+      .label { fill: #456822; font: 700 12px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 1.2px; }
+      .heading { fill: #1a1e16; font-size: 18px; font-weight: 700; }
+      .name { fill: #1a1e16; font: 700 15px ui-monospace, Menlo, Consolas, monospace; }
+      .detail { fill: #515b49; font-size: 14px; }
+      .wire { fill: none; stroke: #456822; stroke-width: 1.8; marker-end: url(#arrow); }
+      .line { fill: none; stroke: #456822; stroke-width: 1.8; }
+    </style>
+  </defs>
+
+  <rect width="960" height="406" rx="22" fill="#f7f7f2"/>
+  <rect x="24" y="22" width="912" height="154" rx="16" class="lane"/>
+  <text x="44" y="47" class="label">WHAT CAN START WORK</text>
+  <rect x="44" y="62" width="172" height="96" rx="11" class="box"/>
+  <text x="56" y="90" class="heading" style="font-size:17px">Schedules</text>
+  <text x="56" y="117" class="detail" style="font-size:13px">Cron or interval,</text>
+  <text x="56" y="137" class="detail" style="font-size:13px">with a time zone</text>
+  <path class="line" d="M130 158V196"/>
+  <rect x="219" y="62" width="172" height="96" rx="11" class="box"/>
+  <text x="231" y="90" class="heading" style="font-size:17px">Event feeds</text>
+  <text x="231" y="117" class="detail" style="font-size:13px">Scheduled poll of</text>
+  <text x="231" y="137" class="detail" style="font-size:13px">JSON or Jira JQL</text>
+  <path class="line" d="M305 158V196"/>
+  <rect x="394" y="62" width="172" height="96" rx="11" class="box"/>
+  <text x="406" y="90" class="heading" style="font-size:17px">Webhooks</text>
+  <text x="406" y="117" class="detail" style="font-size:13px">Authenticated POST</text>
+  <text x="406" y="137" class="detail" style="font-size:13px">to the trigger API</text>
+  <path class="line" d="M480 158V196"/>
+  <rect x="569" y="62" width="172" height="96" rx="11" class="box"/>
+  <text x="581" y="90" class="heading" style="font-size:17px">Gmail polling</text>
+  <text x="581" y="117" class="detail" style="font-size:13px">Scheduled, read-only</text>
+  <text x="581" y="137" class="detail" style="font-size:13px">Composio search</text>
+  <path class="line" d="M655 158V196"/>
+  <rect x="744" y="62" width="172" height="96" rx="11" class="box"/>
+  <text x="756" y="90" class="heading" style="font-size:17px">Lifecycle hooks</text>
+  <text x="756" y="117" class="detail" style="font-size:13px">An event in a</text>
+  <text x="756" y="137" class="detail" style="font-size:13px">source run</text>
+  <path class="line" d="M830 158V196"/>
+  <path class="line" d="M130 196H830"/>
+  <path class="wire" d="M480 196V231"/>
+  <rect x="24" y="232" width="912" height="152" rx="16" class="lane"/>
+  <text x="44" y="257" class="label">NEW THREAD</text>
+  <rect x="44" y="268" width="872" height="100" rx="11" class="box"/>
+  <text x="480" y="296" class="heading" text-anchor="middle">Thread: one work order that runs a workflow or worker</text>
+  <text x="480" y="324" class="detail" text-anchor="middle">Feeds: one thread per new event or revision. Gmail: deduplicated by message ID per automation.</text>
+  <text x="480" y="348" class="detail" text-anchor="middle">Webhooks: a reused eventId returns the existing thread. Hooks: a separate child run.</text>
+</svg>
