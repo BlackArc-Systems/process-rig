@@ -4,12 +4,29 @@ What changed in each release, newest first.
 
 | Release | Headline |
 | --- | --- |
+| [0.4.0](#040) | Factory operations views, revision history and restore, blueprint navigation, rewritten guides |
 | [0.3.0](#030) | Ticket and email intake, Factory Studio updates, business workflow templates, shared components |
 | [0.2.0 preview](#020-preview) | Needs input, stage recovery, review and handoffs, starter workers |
 | [0.1.0 preview](#010-preview) | First preview of the self-hosted factory runtime |
 
 > [!TIP]
 > Updating an existing install? Follow [Upgrade an existing checkout](#upgrade-an-existing-checkout).
+
+## 0.4.0
+
+### Highlights
+
+- **Factory operations.** **Projects** finds a repository's runs or starts one with that repository selected. **Metrics** shows run outcomes for a period, with project and workflow filters. **Workers** links to each worker's source, chat, and configuration. **Improve** lists failed, rejected, and input-blocked runs to investigate. These views use the latest 500 threads for the factory.
+- **Factory revisions.** Compare saved source snapshots and import pins, then restore one. Restoring updates the active definition and scheduler configuration. Existing threads keep their pinned definitions.
+- **Blueprint navigation.** Expand nested scopes, jump to a stage with the stage navigator, and see each stage's current threads and outgoing paths, including rework routes.
+- **Quoting example.** The quoting factory now documents its read-only ERP cost lookup and Gmail intake. [Quoting factory integration example](../factories/examples/quoting/README.md)
+- **Documentation.** Rewritten guides with a [documentation index](README.md), tables, step lists, and new diagrams.
+
+See [Navigate the workspace](operations.md#navigate-the-workspace).
+
+### Upgrade notes
+
+Follow [Upgrade an existing checkout](#upgrade-an-existing-checkout).
 
 ## 0.3.0
 
