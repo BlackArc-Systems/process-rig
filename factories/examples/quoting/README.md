@@ -13,7 +13,7 @@ This example shows a quote desk receiving requests from a labeled Gmail inbox th
 
 Connect a dedicated quoting mailbox in **Settings → Composio**. In **Factory → Tools & skills**, bind the Gmail search and exact-message lookup to the same account. The search polls `label:rfq newer_than:7d`. An intake worker uses the matched message ID to fetch the original request if the snippet is incomplete. The workflow produces files for the operator to hand off.
 
-Example bindings in `factory.yaml`:
+The factory manifest defines both Gmail bindings and the ERP tool.
 
 ```yaml
 x-blackarc:
@@ -81,13 +81,13 @@ This JSON shows the value of `BSF_HTTP_TOOLS`. Set `ERP_COST_LOOKUP_TOKEN` in th
 }
 ```
 
-Example tool arguments:
+The worker sends these arguments for a 24-unit RFQ.
 
 ```json
 {"sku":"CAB-1M","quantity":24,"currency":"USD","warehouse":"CHI-01","asOf":"2026-12-26"}
 ```
 
-Example adapter response:
+The adapter returns the applicable cost and its reference.
 
 ```json
 {
