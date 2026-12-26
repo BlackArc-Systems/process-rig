@@ -69,11 +69,11 @@ Create a factory in **Factory → Blueprint & files → New factory**, or import
 
 | Template | Flow | Output |
 | --- | --- | --- |
-| **Quoting** | Receive an RFQ, look up costs, prepare the quote, verify pricing and margin, and approve or return it for rework. Gmail intake can poll a labeled mailbox through a read-only Composio binding. | A customer quote and a separate internal cost review. |
+| **Quoting** | Poll a labeled Gmail mailbox through Composio, look up SKU costs through a read-only ERP API, and approve or return the verified quote for rework. | A customer quote and a separate internal cost review with ERP references. |
 | **Service intake** | Classify a service request, prepare the response and proposed action, and review it before handoff. | An approved service handoff and draft response. |
 | **Coding workflow** | Load an operator-provided factory template, choose planning and review stages, and gate implementation on an approved OpenSpec package. | A spec, verification evidence, and a reviewed patch. |
 
-[Quoting example](factories/examples/quoting/) · [Service intake example](factories/examples/service-intake/) · [Connect mail and schedule intake](docs/operations.md#use-composio-email-for-quote-intake)
+[Quoting example and ERP contract](factories/examples/quoting/README.md) · [Service intake example](factories/examples/service-intake/) · [Connect mail and schedule intake](docs/operations.md#use-composio-email-for-quote-intake)
 
 ## A quick tour
 
