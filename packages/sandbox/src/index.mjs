@@ -9,8 +9,9 @@ const execute = promisify(execFile)
 const maxFile = 128 * 1024
 const maxPatch = 8 * 1024 * 1024
 
+// Background maintenance leaves short-lived lock files that would break a workspace checkpoint.
 async function git(args, cwd, signal, indexFile) {
-  return execute('git', ['-c', 'core.hooksPath=/dev/null', ...args], {
+  return execute('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', ...args], {
     cwd, signal, maxBuffer: maxPatch, timeout: 45_000, encoding: 'buffer',
     env: {
       PATH: process.env.PATH,
