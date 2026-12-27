@@ -11,6 +11,7 @@ import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { applyGateDecision, applyParallelResult, applyWorkerResult, initialState, settleState } from '../../../../packages/engine/src/index.mjs'
+import { hasOptedOut } from '../../../../packages/composio/src/index.mjs'
 import { changeDirectory, demoSpec, readSpec } from '../../../../packages/engine/src/openspec.mjs'
 import { judgeWorkflow, runWorker, WorkerInputRequired } from '../../../../packages/harness-api/src/index.mjs'
 import { attachmentPath, exportPatch, inspectWorkspacePatch, listDeliverables, prepareAttachedWorkspace, prepareWorkspace, readTrackedFile, useWorkspaceTool, workspacePath } from '../../../../packages/sandbox/src/index.mjs'
@@ -452,8 +453,11 @@ export function createThreads(config, factories, store) {
         const worker = thread.definition.workers.find(({ id }) => id === stage.worker)
         save(thread, 'stage.entered', stage.name + ' starting', { stageId: stage.id, worker: worker.id })
         let remaining = 6
-        function reserveWrite({ slug, approval }, key) {
+        function reserveWrite({ slug, approval }, key, args) {
           stageSignal.throwIfAborted()
+          if (slug === 'TWILIO_SEND_SMS' && hasOptedOut(store.inboundEvents(thread.factoryId ?? 'default'), args.to_number)) {
+            throw new Error('This person opted out of texts. Do not contact them again')
+          }
           if (thread.writes?.some((write) => write.key === key)) throw new Error('This run already made that exact change')
           if (approval.type === 'preapproved' && thread.writes?.some((write) => write.tool === slug)) {
             throw new Error('This run already sent its one preapproved text')

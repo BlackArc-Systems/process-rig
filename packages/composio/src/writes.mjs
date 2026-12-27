@@ -112,6 +112,14 @@ export function writeApproval({ approval }, thread) {
   }
 }
 
+const phoneDigits = (value) => String(value).replace(/\D/g, '').slice(-10)
+
+/** True when any of these inbound events is an opt-out from the number a text is addressed to. */
+export function hasOptedOut(events, number) {
+  const recipient = phoneDigits(number)
+  return events.some((event) => optOut.test(event.summary ?? '') && phoneDigits(eventSender(event)) === recipient)
+}
+
 export function writeKey(slug, args) {
   const stable = (value) => Array.isArray(value) ? value.map(stable)
     : isObject(value) ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, stable(value[key])])) : value

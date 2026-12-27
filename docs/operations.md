@@ -533,6 +533,8 @@ x-blackarc:
 
 ProcessRig reads approved values from a file as `label: value` lines, whole lines, and whole fenced blocks. Put one action in each file, so a recipient cannot be paired with another file's text. An operator edit at the gate becomes the approved version.
 
+If a polled text from a number is an opt-out word such as STOP, ProcessRig refuses every later `TWILIO_SEND_SMS` to that number from the same factory, including text that was already approved. It does not read START as consent, so an operator must text that person by hand. Opt-outs worded another way, such as a full sentence, are not detected. Keep the provider's own STOP handling on.
+
 Each write runs once per thread. If Composio does not confirm a write, the worker is told not to repeat it, and a stage retry will not send it again. The trace records `connector.write` with the tool, the approval, and a short fingerprint instead of the values.
 
 ### Set a worker's automation level

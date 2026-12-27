@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { test } from 'node:test'
-import { stringify } from 'yaml'
+import { parse, stringify } from 'yaml'
 import { readConfig } from '../apps/server/src/config.mjs'
 import { startServer } from '../apps/server/src/index.mjs'
 import { composioBindingsFor, normalizeComposioBindings, writeApproval } from '../packages/composio/src/index.mjs'
@@ -101,7 +101,7 @@ test('preapproved texts only answer the person who wrote in, and never after an 
   assert.equal(writeApproval(binding, { state: { history: [] } }), null)
 })
 
-async function runtime(t, { accept = true } = {}) {
+async function runtime(t, { accept = true, inbound } = {}) {
   const sent = []
   const results = []
   const offered = {}
@@ -129,7 +129,16 @@ async function runtime(t, { accept = true } = {}) {
     response.end(JSON.stringify({ choices: [{ message: plan[turn] ?? { content: 'Finished.' } }] }))
   })
   await new Promise((done) => model.listen(0, '127.0.0.1', done))
-  const directory = await folder(t, manifest(sms))
+  const files = manifest(sms)
+  if (inbound) {
+    const source = parse(files['factory.yaml'])
+    source['x-blackarc'].composio.push({ slug: 'TWILIO_LIST_MESSAGE', connectedAccountId: 'ca_sms', stages: ['draft'] })
+    files['factory.yaml'] = stringify(source)
+    files['automations/texts/automation.md'] = '---\n' + stringify({ triggers: [{ provider: 'cron', event: 'tick', filter: { schedule: '0 0 29 2 *', timezone: 'UTC' } }],
+      stage: 'draft', 'x-blackarc': { enabled: true, poll: { kind: 'composio', tool: 'TWILIO_LIST_MESSAGE', arguments: {},
+        itemsPath: 'messages', idPath: 'sid', titlePath: 'sid', promptPath: 'body', contextPath: 'from' } } }) + '---\nRead the text.\n'
+  }
+  const directory = await folder(t, files)
   const data = await mkdtemp(join(tmpdir(), 'processrig-composio-data-'))
   const config = readConfig({
     BSF_DATA_DIR: data, BSF_FACTORY_DIR: directory, BSF_PORT: '0', BSF_COMPOSIO_API_KEY: 'fixture-only',
@@ -142,6 +151,11 @@ async function runtime(t, { accept = true } = {}) {
         input_parameters: { type: 'object', required: ['to_number', 'from_number', 'account_sid', 'body'],
           properties: Object.fromEntries(['to_number', 'from_number', 'account_sid', 'body'].map((name) => [name, { type: 'string' }])) } })
     }
+    if (url.pathname.endsWith('/tools/TWILIO_LIST_MESSAGE')) {
+      return Response.json({ slug: 'TWILIO_LIST_MESSAGE', version: 'fixture', toolkit: { slug: 'twilio' }, description: 'List texts',
+        input_parameters: { type: 'object', properties: {} } })
+    }
+    if (url.pathname.endsWith('/execute/TWILIO_LIST_MESSAGE')) return Response.json({ successful: true, data: { messages: [inbound] } })
     sent.push(JSON.parse(options.body).arguments)
     return Response.json(accept ? { successful: true, data: { sid: 'SM1' } } : { successful: false, error: 'Rejected' })
   }
@@ -172,6 +186,11 @@ async function runtime(t, { accept = true } = {}) {
   const paused = await until(id, 'waiting')
   assert.equal(sent.length, 0)
   assert.ok(!offered.Write.some(({ name }) => name === 'TWILIO_SEND_SMS'))
+  if (inbound) {
+    const polled = await fetch(origin.replace('/threads', '/factories/default/automations/texts/run'), { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    assert.equal(polled.status, 200, await polled.text())
+  }
   await request('/' + id + '/gate', { gateId: 'approve-text', decision: 'approve', instance: paused.gate.instance })
   return { thread: await until(id, 'completed'), sent, results, offered }
 }
@@ -195,4 +214,16 @@ test('a write the provider rejects can be tried again', async (t) => {
   const { thread, sent } = await runtime(t, { accept: false })
   assert.equal(sent.length, 2)
   assert.equal(thread.events.filter(({ type }) => type === 'connector.write_failed').length, 2)
+})
+
+test('an opt-out that arrives while a text waits for approval still blocks it', async (t) => {
+  const { sent, results } = await runtime(t, { inbound: { sid: 'SM_stop', from: '+15552223333', body: 'STOP' } })
+  assert.equal(sent.length, 0)
+  assert.ok(results.some((result) => /opted out/.test(result)))
+})
+
+test('an ordinary inbound text or another number\'s opt-out does not block an approved text', async (t) => {
+  for (const inbound of [
+    { sid: 'SM_1', from: '+15552223333', body: 'Can I come by?' }, { sid: 'SM_2', from: '+15554445555', body: 'STOP' },
+  ]) assert.equal((await runtime(t, { inbound })).sent.length, 1)
 })

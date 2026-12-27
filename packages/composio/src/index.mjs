@@ -28,7 +28,7 @@ const readTools = Object.freeze({
   TWILIO_LIST_MESSAGE: 'twilio',
 })
 
-export { composioWriteTools, writeApproval } from './writes.mjs'
+export { composioWriteTools, hasOptedOut, writeApproval } from './writes.mjs'
 export const composioReadTools = Object.freeze(Object.keys(readTools))
 
 const isObject = (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value))
@@ -234,7 +234,7 @@ export async function loadComposioTools(config, bindings = [], signal, writes) {
         const key = write && writeKey(slug, sent)
         if (write) {
           check(args)
-          writes.reserve(binding, key)
+          writes.reserve(binding, key, sent)
         }
         let result
         try {

@@ -17,7 +17,7 @@ What changed in each release, newest first.
 
 ### Highlights
 
-- **Read and write Composio tools.** A binding can now use `access: write` for Gmail drafts, Google Calendar events, Google Sheets rows, and Twilio texts. Each write binding names its stages and its approval. ProcessRig sends only values that match the approved file, once per thread. [Let a factory write through Composio](operations.md#let-a-factory-write-through-composio)
+- **Read and write Composio tools.** A binding can now use `access: write` for Gmail drafts, Google Calendar events, Google Sheets rows, and Twilio texts. Each write binding names its stages and its approval. ProcessRig sends only values that match the approved file, once per thread, and never texts a number that sent STOP to the factory. [Let a factory write through Composio](operations.md#let-a-factory-write-through-composio)
 - **More read tools.** Google Calendar free time, Google Sheets ranges, and Twilio messages. A read binding can be limited to stages.
 - **Automation levels.** `x-blackarc.automationLevel` sets a worker from 0 (observe) to 4 (bounded autonomy). [Set a worker's automation level](operations.md#set-a-workers-automation-level)
 

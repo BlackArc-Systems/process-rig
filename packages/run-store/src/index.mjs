@@ -52,6 +52,8 @@ export function openRunStore(path) {
   const automation = db.prepare(`SELECT document FROM threads WHERE json_extract(document, '$.automationKey') = ?`)
   const pendingDelivery = db.prepare(`SELECT document FROM threads WHERE status = 'completed'
     AND json_extract(document, '$.artifact.delivery.status') IN ('queued','running') ORDER BY created_at LIMIT 1`)
+  const inboundEvents = db.prepare(`SELECT json_extract(document, '$.eventContext') AS document FROM threads
+    WHERE coalesce(json_extract(document, '$.factoryId'), 'default') = ? AND json_extract(document, '$.eventContext') IS NOT NULL`)
   const byStatus = db.prepare('SELECT document FROM threads WHERE status = ? ORDER BY created_at, id')
   const put = db.prepare(`
     INSERT INTO threads (id,status,created_at,document) VALUES (?,?,?,?)
@@ -98,6 +100,7 @@ export function openRunStore(path) {
     list: (factoryId = 'default') => list.all(factoryId).map(unpack),
     pendingDelivery: () => unpack(pendingDelivery.get()),
     byAutomation: (key) => unpack(automation.get(key)),
+    inboundEvents: (factoryId) => inboundEvents.all(factoryId).map(unpack),
     byStatus: (status) => byStatus.all(status).map(unpack),
     events: (id) => selectEvents.all(id).map((row) => ({ id: row.id, ...unpack(row) })),
     recordAudit(factoryId, type, message, data) {
