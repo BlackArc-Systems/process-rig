@@ -9,6 +9,7 @@ import { loadEvaluation } from '../../evaluation/src/load.mjs';
 import { normalizeRunnerTools } from '../../sandbox/src/runner-tools.mjs';
 import { compileHooks, executionSettings, factoryRepositories } from './semantics.mjs';
 import { sharedFactoryValidationShape } from './shared-prompts.mjs';
+import { checkStackLine, orderStackSkills } from './skill-stack.mjs';
 import { checkBehaviorPrompts, compileBehaviorStage, compileWorkerData, checkDataReferences, checkRouting } from './behaviors.mjs';
 import { normalizeBehaviorSources } from '../../behaviors/src/resolve.mjs';
 import { createHash } from 'node:crypto';
@@ -235,7 +236,12 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
     if (workerTools !== undefined && (!Array.isArray(workerTools) || workerTools.some((tool) => !allowedTools.includes(tool)))) {
       throw new Error(file + ': worker tools must list supported workspace tools');
     }
-    const localSkills = await loadSkills(await discoverSkills('workers/' + id + '/skills'));
+    let localSkills = await loadSkills(await discoverSkills('workers/' + id + '/skills'));
+    let stack;
+    if (data['x-blackarc']?.stack !== undefined) {
+      ({ stack, skills: localSkills } = await orderStackSkills({ line: checkStackLine(data['x-blackarc'].stack, file),
+        skills: localSkills, base: 'workers/' + id + '/skills', file, read, parseYaml }));
+    }
     const skillList = [...localSkills, ...skills.filter((skill) => !localSkills.some(({ name }) => name === skill.name))];
     const selects = (skill, value) => skill.path === value || skill.name === value;
     if (workerSkills !== undefined && (!Array.isArray(workerSkills) || workerSkills.some((value) => !skillList.some((skill) => selects(skill, value))))) {
@@ -257,7 +263,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
       id, name: data['x-blackarc']?.displayName ?? id, role: data.workerRole ?? 'custom',
       description: data.description ?? '', prompt, ...settings,
       provider, tools: workerTools ?? (localTools.length ? localTools.map(({ name }) => name) : undefined), localTools,
-      commands,
+      commands, ...(stack ? { stack } : {}),
       skills: skillList.filter((skill) => !workerSkills || workerSkills.some((value) => selects(skill, value))),
       runner, networkPolicy: normalizeNetwork(data.networkPolicy), secretNames: data.secrets ?? defaults.secrets ?? governance.secretNames,
       hooks: [...(data.hooks ? compileHooks(data.hooks, repositories.lookup, file) : defaultHooks), ...governance.hooks],
