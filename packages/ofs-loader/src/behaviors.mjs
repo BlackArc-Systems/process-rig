@@ -79,7 +79,8 @@ export async function compileWorkerData(id, extension = {}, read) {
 
 const operators = ['equals', 'notEquals', 'in', 'gt', 'gte', 'lt', 'lte', 'exists'];
 
-function conditionLeaves(condition, label) {
+// Check a data test and return its leaf tests. Shared by edges, gates and data scorers.
+export function conditionLeaves(condition, label) {
   if (!condition || typeof condition !== 'object' || Array.isArray(condition)) throw new Error(label + ': if must be a data test');
   for (const group of ['all', 'any']) {
     if (Object.hasOwn(condition, group)) {

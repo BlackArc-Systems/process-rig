@@ -1,5 +1,7 @@
 import { resolveModel } from '../../model-providers/src/config.mjs'
 import { requestModel } from '../../model-providers/src/index.mjs'
+import { testCondition } from '../../engine/src/index.mjs'
+import { pointerGet } from '../../run-data/src/index.mjs'
 
 function redact(text, config) {
   const keys = [
@@ -19,6 +21,23 @@ function verificationTrace(thread, unit) {
     }))
 }
 
+// A data scorer reads the thread's stage data: the latest version, or the pinned one. Zero tokens.
+function dataVerdict(thread, scorer) {
+  const records = thread.data ?? []
+  const read = ({ from, path, version }) => {
+    const matching = records.filter(({ name }) => name === from)
+    const record = version ? matching.find((item) => item.version === version) : matching.at(-1)
+    return record ? pointerGet(record.value, path) : undefined
+  }
+  const passed = testCondition(scorer.test, read)
+  const leaf = scorer.test.all ?? scorer.test.any
+  const operator = leaf ? undefined : Object.keys(scorer.test).find((key) => !['data', 'path', 'version'].includes(key))
+  const described = leaf ? (scorer.test.all ? 'all' : 'any') + ' of ' + leaf.length + ' tests'
+    : scorer.test.data + (scorer.test.version ? ' version ' + scorer.test.version : '') + ' ' + (scorer.test.path || '/') +
+      ' ' + operator + ' ' + JSON.stringify(scorer.test[operator])
+  return { passed, rationale: 'Data test ' + (passed ? 'passed' : 'failed') + ': ' + described + '.' }
+}
+
 export function publicMetrics(thread) {
   const usage = thread.events.reduce((totals, { type, data }) => {
     if (type === 'model.finished' || type === 'routing.finished') {
@@ -31,6 +50,11 @@ export function publicMetrics(thread) {
 }
 
 export async function evaluate(config, threads, thread, scorer, unit, signal) {
+  if (scorer.method === 'data') {
+    const { passed, rationale } = dataVerdict(thread, scorer)
+    const label = [...scorer.labels].sort((a, b) => a.score - b.score).at(passed ? -1 : 0)
+    return { label: label.value, score: label.score, passed: label.score >= scorer.passingScore, rationale }
+  }
   const verification = verificationTrace(thread, unit)
   let label
   let rationale

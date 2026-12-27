@@ -1,3 +1,5 @@
+import { conditionLeaves, producedData } from '../../ofs-loader/src/behaviors.mjs'
+
 const slug = /^[a-z0-9][a-z0-9_-]{0,63}$/
 const projectIdPattern = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/
 const frontmatter = /^---[ \t]*\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m
@@ -32,6 +34,7 @@ export async function loadEvaluation({ manifest, entries, read, parseYaml, valid
   const scorers = []
   const suites = []
   const scorerDefaults = manifest.scorerDefaults ?? {}
+  const produced = producedData(blueprints.flatMap(({ stages }) => stages ?? []))
   for (const entry of await entries('scorers')) {
     if (!entry.isDirectory()) continue
     const file = 'scorers/' + entry.name + '/scorer.md'
@@ -50,7 +53,13 @@ export async function loadEvaluation({ manifest, entries, read, parseYaml, valid
       throw new Error(file + ': scorer inheritance, custom runners, secrets, and MCP servers are unsupported')
     }
     const method = data['x-blackarc']?.method ?? 'judge'
-    if (!['judge', 'verification'].includes(method)) throw new Error(file + ': unsupported scorer method')
+    if (!['judge', 'verification', 'data'].includes(method)) throw new Error(file + ': unsupported scorer method')
+    const dataTest = data['x-blackarc']?.if
+    if (method === 'data' && dataTest === undefined) throw new Error(file + ': a data scorer needs x-blackarc.if')
+    if (method !== 'data' && dataTest !== undefined) throw new Error(file + ': x-blackarc.if is only for method data')
+    for (const leaf of method === 'data' ? conditionLeaves(dataTest, file) : []) {
+      if (!produced.has(leaf.data)) throw new Error(file + ': x-blackarc.if reads unknown data ' + leaf.data)
+    }
     const rubric = textWithin(source.slice(match[0].length), 20_000, file)
     if (data.workers?.some((id) => !workerIds.has(id)) || data.stages?.some((id) => !stages.has(id))) {
       throw new Error(file + ': scorer target must be a local worker or blueprint stage')
@@ -63,7 +72,7 @@ export async function loadEvaluation({ manifest, entries, read, parseYaml, valid
     const { name, description, stages: stageIds, workers: targetWorkers, scopeMode, labels, passingScore } = data
     scorers.push({ id: entry.name, name, description, stages: stageIds, workers: targetWorkers, scopeMode,
       labels: labels.map(({ value, score, description }) => ({ value, score, description })),
-      passingScore, samplingRate: data.samplingRate ?? 100, method, model: data.model ?? scorerDefaults.model, rubric })
+      passingScore, samplingRate: data.samplingRate ?? 100, method, ...(method === 'data' ? { test: dataTest } : {}), model: data.model ?? scorerDefaults.model, rubric })
   }
 
   for (const entry of await entries('benchmarks')) {
