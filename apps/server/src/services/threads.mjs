@@ -453,6 +453,20 @@ export function createThreads(config, factories, store) {
       const ready = await settle(thread.state)
       signal.throwIfAborted()
       const specPath = blueprint.specDriven ? changeDirectory(thread.id) : undefined
+      // Typed results (x-blackarc.produces) and data inputs (x-blackarc.reads) for a worker stage.
+      function typedStage(stage) {
+        const stageData = (stage.reads ?? []).map((name) => {
+          if (name.startsWith('run.')) return { name, value: readDataValue(runData, thread, { from: name }) }
+          const { version, producer, value } = runData.read(thread.id, name)
+          return { name, version, producer, value }
+        })
+        return {
+          stageData, produces: stage.produces,
+          onTypedResult: (value, { demo }) => runData.save(thread.id, stage.produces.data, value, {
+            producer: 'worker', demo, schema: stage.produces.schema, attempt: (runData.find(thread.id, stage.produces.data)?.version ?? 0) + 1,
+          }),
+        }
+      }
       async function runStage(stage, repo, history, stageSignal, preparingSpec = false) {
         const worker = thread.definition.workers.find(({ id }) => id === stage.worker)
         save(thread, 'stage.entered', stage.name + ' starting', { stageId: stage.id, worker: worker.id })
@@ -504,6 +518,7 @@ export function createThreads(config, factories, store) {
                 throw error
               }
             },
+            ...(chain.length === 1 && typedStage(stage)),
             runnerImage: config.runnerImage, remoteRunner: config.remoteRunner, mcpConfig: config.mcp,
             composioConfig: config.composio, httpToolConfig: config.httpTools,
             onTrace: (type, data) => trace(type, data, stage.id, current.id),

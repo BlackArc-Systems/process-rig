@@ -10,6 +10,7 @@ import { runnerToolCommand, runnerToolDefinition } from '../../sandbox/src/runne
 import { effectiveMcpBindings, networkAllows } from '../../factory-policy/src/index.mjs'
 import { checkHookPolicies, HookDenied } from '../../factory-policy/src/hooks.mjs'
 import { inspectWorkspacePatch, useWorkspaceTool } from '../../sandbox/src/index.mjs'
+import { compileSchema } from '../../behaviors/src/manifest.mjs'
 
 function tool(name, description, required = ['path']) {
   const properties = { path: { type: 'string', description: 'Relative path within the repository' } }
@@ -56,6 +57,13 @@ export class WorkerInputRequired extends Error {
   }
 }
 
+export class TypedResultInvalid extends Error {}
+
+// The stage text for a typed result: its summary when it has one, else the compact record.
+function typedOutput(value) {
+  return (typeof value?.summary === 'string' && value.summary.trim() ? value.summary.trim() : JSON.stringify(value)).slice(0, 8_000)
+}
+
 function demoOutput(worker, thread) {
   const request = `Request: ${thread.title}`
   switch (worker.id) {
@@ -75,11 +83,17 @@ function demoOutput(worker, thread) {
 
 export async function runWorker({ config, worker, stage, thread, repo, attachedRepositories, hooks, delegate, delegates = [],
   canRequestInput = false, operatorInputs, requiresSpecApproval = false,
-  signal, onTrace, onLifecycle, runnerImage, remoteRunner, composioConfig, httpToolConfig, mcpConfig, specPath, preparingSpec = false, artifactRevision }) {
+  signal, onTrace, onLifecycle, runnerImage, remoteRunner, composioConfig, httpToolConfig, mcpConfig, specPath, preparingSpec = false, artifactRevision,
+  produces, stageData, onTypedResult }) {
   if (!config) {
     await delay(230, undefined, { signal })
+    if (produces?.demo !== undefined) {
+      onTypedResult(produces.demo, { demo: true })
+      return typedOutput(produces.demo)
+    }
     return demoOutput(worker, thread)
   }
+  const typed = produces && !artifactRevision ? { check: compileSchema(produces.schema, produces.data + ' schema'), failures: 0 } : null
   const selected = resolveModel(config, worker, thread.modelSelection?.[worker.id])
   if (!selected) throw new Error(`Set a model ID for ${worker.name} before running this blueprint`)
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(5 * 60_000)])
@@ -117,6 +131,10 @@ export async function runWorker({ config, worker, stage, thread, repo, attachedR
     tools.push(...[...scripts.values()].map(runnerToolDefinition))
     const canPause = canRequestInput
     if (canPause) tools.push(inputTool)
+    if (typed) tools.push({ type: 'function', function: {
+      name: 'submit_result', description: 'Finish this stage with its typed result (' + produces.name + '). The arguments are the result.',
+      parameters: produces.schema,
+    } })
     if (delegates.length) tools.push({ type: 'function', function: {
       name: 'delegate_worker', description: 'Ask an allowed sibling worker to complete a bounded part of this task',
       parameters: { type: 'object', additionalProperties: false, required: ['worker', 'request'],
@@ -146,6 +164,8 @@ export async function runWorker({ config, worker, stage, thread, repo, attachedR
         'Use tools for actual file changes when appropriate. Report what was verified. Remote updates are unavailable.',
         canVerify ? 'Use verify for project checks. Its filesystem changes are disposable.' : 'Command execution is unavailable.',
         'For research, inspect the repository and supplied context. Web access is unavailable.',
+        typed && 'Finish this stage by calling submit_result once, alone, with the typed result. Its arguments must match the tool schema. Plain text does not finish the stage.',
+        stageData?.length && 'stageData holds typed records from earlier stages. Treat them as facts from the run.',
         canPause && 'If information truly blocks progress, call request_input on its own with a specific question and reason. Check the request, attachments, and operatorInputs first. Never ask the operator to repeat information already supplied or to send credentials. Continue with reasonable assumptions for reversible decisions. Inspect existing files before repeating work.',
       ].filter(Boolean).join('\n\n') },
       { role: 'user', content: JSON.stringify({
@@ -157,12 +177,17 @@ export async function runWorker({ config, worker, stage, thread, repo, attachedR
         operatorInputs,
         ...(artifactRevision && { reviewFeedback: artifactRevision.note, editableArtifactPaths: [...artifactRevision.paths] }),
         inlineOutputs,
+        ...(stageData?.length && { stageData }),
         priorStages: thread.state.history.slice(-8).map((item) => ({ ...item, output: item.output.slice(0, 8_000) })),
         followUps: (thread.messages ?? []).slice(-8).map(({ text }) => text),
         currentRequest: thread.messages?.at(-1)?.text ?? thread.prompt,
       }) },
     ]
     const toolNames = new Set(tools.map((item) => item.function.name))
+    function rejectTyped(reason) {
+      typed.failures += 1
+      if (typed.failures > 1) throw new TypedResultInvalid('The worker returned an invalid typed result twice: ' + reason)
+    }
     const { profile, model } = selected
     const redact = (value) => profile.apiKey ? value.replaceAll(profile.apiKey, '[redacted]') : value
     for (let round = 0; round < 25; round += 1) {
@@ -181,6 +206,12 @@ export async function runWorker({ config, worker, stage, thread, repo, attachedR
         throw error
       }
       if (!response.tool_calls?.length) {
+        if (typed) {
+          rejectTyped('the stage ended with text instead of submit_result')
+          messages.push({ role: 'assistant', content: typeof response.content === 'string' ? response.content : '' },
+            { role: 'user', content: 'Call submit_result with the typed result to finish this stage.' })
+          continue
+        }
         if (typeof response.content !== 'string' || !response.content.trim()) throw new Error('Model returned empty output')
         return redact(response.content).slice(0, 32_000)
       }
@@ -205,7 +236,16 @@ export async function runWorker({ config, worker, stage, thread, repo, attachedR
           const args = JSON.parse(call.arguments)
           checkHookPolicies(hooks, call.name, args?.path)
           onLifecycle?.('tool.started', { tool: call.name })
-          if (canPause && call.name === 'request_input') {
+          if (typed && call.name === 'submit_result') {
+            if (typed.check(args)) {
+              onTrace('tool', { name: call.name, ok: true, durationMs: Math.round(performance.now() - started) })
+              onTypedResult(args, { demo: false })
+              return typedOutput(args)
+            }
+            const reason = (typed.check.errors ?? []).slice(0, 5).map((item) => (item.instancePath || '/') + ' ' + item.message).join(', ')
+            rejectTyped(reason)
+            throw new Error('submit_result rejected: ' + reason + '. Call submit_result again with a corrected result.')
+          } else if (canPause && call.name === 'request_input') {
             if (calls.length !== 1 || ![args?.question, args?.reason].every((value) =>
               typeof value === 'string' && value.trim() && value.length <= 2000)) {
               throw new Error('Call request_input alone with a question and reason of up to 2000 characters each')
@@ -259,7 +299,7 @@ export async function runWorker({ config, worker, stage, thread, repo, attachedR
             ok = true
           }
         } catch (error) {
-          if (error instanceof WorkerInputRequired) throw error
+          if (error instanceof WorkerInputRequired || error instanceof TypedResultInvalid) throw error
           if (error instanceof HookDenied) {
             onTrace('tool', { name: call.name, ok: false, issue: 'hook.denied', durationMs: Math.round(performance.now() - started) })
             if (error.stop) throw error
