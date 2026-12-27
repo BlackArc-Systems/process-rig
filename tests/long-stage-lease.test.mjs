@@ -52,7 +52,9 @@ blueprint:
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   })).json()
   async function nextCall(count) {
-    for (let attempt = 0; attempt < 2000 && calls.length < count; attempt++) await tick()
+    // Wait on wall-clock time, not a fixed number of turns: the first call waits on real file I/O.
+    const deadline = Date.now() + 15_000
+    while (calls.length < count && Date.now() < deadline) await tick()
     assert.equal(calls.length, count, 'model call ' + count + ' should have started')
     return calls[count - 1]
   }
