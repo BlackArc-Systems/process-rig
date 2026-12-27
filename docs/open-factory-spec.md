@@ -167,6 +167,21 @@ node --env-file-if-exists=.env apps/cli/src/index.mjs validate /path/to/local-fa
 
 Keep runtime-specific settings under `x-blackarc`. ProcessRig uses extensions for direct worker chat, per-factory project and tool bindings, configured event feeds, and parallel stages. Register endpoints and credentials on the host or in the applicable Settings panel. [Operations](operations.md)
 
+### Extension keys for behaviors and stacks
+
+These keys add code steps, typed data, routing in code, and ordered skill stacks. Each one sits under `x-blackarc`, so every factory still passes OFS 0.2.0 validation, and another runtime reads a behavior stage as a plain worker stage. [Behaviors](behaviors.md) · [Skill stacks](skill-stacks.md)
+
+| Key | Where | What it does |
+| --- | --- | --- |
+| `x-blackarc.behaviorSources` | `factory.yaml` | Name Git sources for shared behaviors, read at a pinned ref. |
+| `x-blackarc.behavior` (`use`, `with`, `save`) | leaf stage | Run a behavior in code instead of a model. The stage keeps `worker` and `prompt`. |
+| `x-blackarc.produces` (`name`, `schema`, `demo`) | worker stage | The worker returns a typed record through `submit_result`. |
+| `x-blackarc.reads` | worker stage | Put named data records into the model input. |
+| `x-blackarc.if` | edge or gate | A data test run in code. The routing model is not called. |
+| `x-blackarc.method: data` with `x-blackarc.if` | scorer | Pass or fail on a data test, with no model. |
+| `x-blackarc.stack` (`use`, `phase`) | worker | Give the worker its exported stack skills in rank order, header first. |
+| `x-blackarc.stackExport` | stack header `SKILL.md` | The file list, layers, and digests that `stack export` wrote. |
+
 ### Parallel stages
 
 For a parallel scope, put `x-blackarc.parallel: true` on a nested stage and set its child stages' exits to `end`. A child can declare a sibling dependency with `x-blackarc.needs`. Ready branches work in separate copies of the workspace. A join reports overlapping paths as a conflict. Put approvals on the enclosing scope so the review takes place after successful joins. [Parallel branches](operations.md#parallel-branches)
@@ -320,7 +335,7 @@ Compare the review with the request. Check whether the output addresses every
 acceptance criterion and identifies where the evidence is insufficient.
 ```
 
-Each scorer targets workers, stages, or the whole task. A judge uses the Markdown rubric and picks one of the configured labels. Set `scorerDefaults.model` in the factory or `model` in an individual scorer to choose the judge model independently. For a scorer based on recorded verification commands, set `x-blackarc.method: verification` in its frontmatter. A verification scorer uses observed exit codes. Eligible model-backed threads score automatically on completion according to the scorer's `samplingRate` percentage. Set it to `0` for manual scoring only. To score a completed thread manually, open **Evaluation → Scores**, select the scorer and thread, then select **Score thread**.
+Each scorer targets workers, stages, or the whole task. A judge uses the Markdown rubric and picks one of the configured labels. Set `scorerDefaults.model` in the factory or `model` in an individual scorer to choose the judge model independently. For a scorer based on recorded verification commands, set `x-blackarc.method: verification` in its frontmatter. A verification scorer uses observed exit codes. For a scorer based on stage data, set `x-blackarc.method: data` and a data test in `x-blackarc.if`. A data scorer uses no model. [Score with data](behaviors.md#score-with-data) Eligible model-backed threads score automatically on completion according to the scorer's `samplingRate` percentage. Set it to `0` for manual scoring only. To score a completed thread manually, open **Evaluation → Scores**, select the scorer and thread, then select **Score thread**.
 
 ### Benchmark configurations
 

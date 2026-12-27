@@ -43,6 +43,8 @@ A **worker** is a named AI role on your team. Its model generates the work, its 
 
 You can use one worker for every stage, or add specialists of your own. A blueprint needs one foreman to coordinate routing.
 
+A **behavior** is one job in code: a lookup, a calculation, a check. It runs in the locked runner with typed input and output and no model, and its result routes the next step in code. A **skill stack** is a set of skills a worker loads in a fixed order (task, clean, voice, register, brand, format), checked by digest. See [Behaviors](docs/behaviors.md) and [Skill stacks](docs/skill-stacks.md).
+
 ## Quick start
 
 Install Node.js 22.13 or later, npm, and Git. Then run:
@@ -318,6 +320,8 @@ Validate the checkout in CI with `npm ci`, `npm run validate`, `npm test`, and `
 | [systemd deployment](docs/systemd.md) | Service accounts, private access, recovery |
 | [Enterprise evaluation](docs/enterprise.md) | Access, data flow, permissions, backups |
 | [Open Factory Spec guide](docs/open-factory-spec.md) | How ProcessRig reads and extends OFS |
+| [Behaviors](docs/behaviors.md) | Jobs in code, stage data, routing on data, write effects |
+| [Skill stacks](docs/skill-stacks.md) | Ordered skill layers for a worker |
 | [OFS compatibility ledger](docs/ofs-compatibility-ledger.md) | Supported and extended spec features |
 | [Release notes](docs/release-notes.md) | What changed in each release |
 

@@ -26,6 +26,8 @@ New to ProcessRig? Follow these steps in order.
 | [systemd deployment](systemd.md) | Service accounts, private access, recovery | People who host ProcessRig |
 | [Enterprise evaluation](enterprise.md) | Access, data flow, permissions, backups | Security and platform reviewers |
 | [Open Factory Spec guide](open-factory-spec.md) | How ProcessRig reads and extends OFS | Factory authors |
+| [Behaviors](behaviors.md) | Jobs in code, stage data, routing on data, write effects | Factory authors |
+| [Skill stacks](skill-stacks.md) | Ordered skill layers for a worker | Factory authors |
 | [OFS compatibility ledger](ofs-compatibility-ledger.md) | Supported and extended spec features | Factory authors and reviewers |
 | [Release notes](release-notes.md) | What changed in each release | Everyone, especially before an upgrade |
 | [Security policy](../SECURITY.md) | How to report a vulnerability | Everyone |

@@ -31,6 +31,7 @@ What ProcessRig validates and runs from the Open Factory Spec, and where the ope
 **Operator boundaries**
 
 - ProcessRig's runtime extensions use `x-blackarc`.
+- Behaviors, stage data, data tests, and skill stacks are extensions. A factory that uses them still validates against 0.2.0, and a behavior stage keeps `worker` and `prompt`. [Extension keys](open-factory-spec.md#extension-keys-for-behaviors-and-stacks)
 - Historical 0.1 and Warp's `v1alpha1` runtime format require conversion.
 
 ### §2 Layout and identity
@@ -136,6 +137,9 @@ What ProcessRig validates and runs from the Open Factory Spec, and where the ope
 - Inline worker continuity uses recorded results.
 - Approval gates collect the operator's decision and comments.
 - The `x-blackarc.parallel` extension provides isolated branches and a conflict-checked join.
+- The `x-blackarc.behavior` extension runs a stage in code in the locked runner, saves a versioned data record, and needs an approved runner image. [Behaviors](behaviors.md)
+- The `x-blackarc.if` extension routes edges and gates on data in code. A behavior's conditional edges must all carry it, a worker field it reads must be an enum or a boolean, and only behavior data can skip a gate.
+- A behavior with `effects: write` loads only behind an unconditional gate that no rejection can bypass. Writes are journaled so a retry does not repeat them.
 
 ### §5.4 Automations
 
@@ -185,6 +189,7 @@ What ProcessRig validates and runs from the Open Factory Spec, and where the ope
 
 - A judge uses a configured model without worker tools.
 - The `verification` extension uses recorded exit codes.
+- The `data` extension passes or fails on a stage data test, with no model.
 
 ### §5.8 Benchmarks
 

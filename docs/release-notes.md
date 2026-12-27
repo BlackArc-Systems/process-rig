@@ -4,6 +4,7 @@ What changed in each release, newest first.
 
 | Release | Headline |
 | --- | --- |
+| [Unreleased](#unreleased) | Behaviors (jobs in code), stage data, routing in code, data scorers, skill stacks |
 | [0.4.0](#040) | Factory operations views, revision history and restore, blueprint navigation, rewritten guides |
 | [0.3.0](#030) | Ticket and email intake, Factory Studio updates, business workflow templates, shared components |
 | [0.2.0 preview](#020-preview) | Needs input, stage recovery, review and handoffs, starter workers |
@@ -11,6 +12,25 @@ What changed in each release, newest first.
 
 > [!TIP]
 > Updating an existing install? Follow [Upgrade an existing checkout](#upgrade-an-existing-checkout).
+
+## Unreleased
+
+### Highlights
+
+- **Behaviors.** A stage can run one job in code, in the locked runner, with typed input and output and no model. [Behaviors](behaviors.md)
+- **Stage data.** Behavior and typed worker results are versioned records. Rework adds a version; nothing is overwritten. The run inspector lists them.
+- **Routing in code.** `x-blackarc.if` tests data on edges and gates without the routing model.
+- **Data scorers.** `x-blackarc.method: data` scores a run on a data test, at zero tokens.
+- **Write effects.** A behavior that writes to an outside system needs an unconditional human gate before it, and a retry never sends a write twice.
+- **Skill stacks.** A worker can load an exported skill stack in a fixed order, checked by digest. [Skill stacks](skill-stacks.md)
+- **Studio.** Code badges on behavior stages, behavior rows with input and output in the trace.
+- **Quoting example.** `factories/examples/quoting-blocks` uses two model stages instead of four. In a 15-run bench, tokens fell 80% with zero math errors. [Benchmark](benchmarks/quoting-blocks.md)
+
+### Upgrade notes
+
+- Nothing changes for a factory that does not use the new keys.
+- To run behaviors for real, build the runner image and add it to `BSF_BEHAVIOR_RUNNERS` and `BSF_RUNNER_IMAGES`. [Run a behavior on the host](behaviors.md#run-a-behavior-on-the-host)
+- To use shared behaviors, register the Git source in `BSF_OFS_SHARED_SOURCES`.
 
 ## 0.4.0
 
