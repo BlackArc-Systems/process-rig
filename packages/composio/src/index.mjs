@@ -1,4 +1,5 @@
 import Ajv from 'ajv'
+import { normalizeStages, normalizeWriteBinding, writeKey, writeTools } from './writes.mjs'
 
 const endpoint = 'https://backend.composio.dev/api/v3.1/'
 const accountIdPattern = /^ca_[a-zA-Z0-9_-]{2,128}$/
@@ -17,13 +18,17 @@ const readTools = Object.freeze({
   JIRA_GET_PROJECT: 'jira',
   GMAIL_FETCH_EMAILS: 'gmail',
   GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID: 'gmail',
+  GOOGLECALENDAR_FIND_FREE_SLOTS: 'googlecalendar',
+  GOOGLESHEETS_BATCH_GET: 'googlesheets',
   LINEAR_LIST_ISSUES_BY_TEAM_ID: 'linear',
   LINEAR_LIST_LINEAR_ISSUES: 'linear',
   SLACK_FETCH_CONVERSATION_HISTORY: 'slack',
   SLACK_FETCH_MESSAGE_THREAD_FROM_A_CONVERSATION: 'slack',
   SLACK_LIST_CONVERSATIONS: 'slack',
+  TWILIO_LIST_MESSAGE: 'twilio',
 })
 
+export { composioWriteTools, hasOptedOut, writeApproval } from './writes.mjs'
 export const composioReadTools = Object.freeze(Object.keys(readTools))
 
 const isObject = (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value))
@@ -60,7 +65,7 @@ async function request(config, path, signal, body) {
   }
   if (!response.ok) {
     await response.body?.cancel()
-    throw new Error('Composio returned HTTP ' + response.status)
+    throw Object.assign(new Error('Composio returned HTTP ' + response.status), { notSent: response.status < 500 })
   }
   const chunks = []
   let size = 0
@@ -140,30 +145,62 @@ export async function createComposioAuthLink(config, { authConfigId, userId }, s
 }
 
 export function normalizeComposioBindings(bindings) {
-  if (!Array.isArray(bindings) || bindings.length > 16) throw new Error('A worker can bind up to 16 Composio tools')
+  if (!Array.isArray(bindings) || bindings.length > 24) throw new Error('A factory can bind up to 24 Composio tools')
   const seen = new Set()
   return bindings.map((binding) => {
-    if (!isObject(binding) || Object.keys(binding).some((key) => !['slug', 'connectedAccountId', 'userId', 'version'].includes(key)) ||
-        typeof binding.slug !== 'string' || !Object.hasOwn(readTools, binding.slug)) {
-      throw new Error('A Composio binding must use an approved read-only tool slug and connected account')
+    const write = binding?.access === 'write'
+    const keys = ['slug', 'connectedAccountId', 'userId', 'version', 'access', 'stages', ...(write ? ['fields', 'fixed', 'approval'] : [])]
+    if (!isObject(binding) || ![undefined, 'read', 'write'].includes(binding.access) ||
+        Object.keys(binding).some((key) => !keys.includes(key)) ||
+        typeof binding.slug !== 'string' || !Object.hasOwn(write ? writeTools : readTools, binding.slug)) {
+      throw new Error('A Composio binding must use an approved ' + (write ? 'write' : 'read-only') + ' tool slug and connected account')
     }
-    if (seen.has(binding.slug)) throw new Error('A Composio tool can only be bound once per worker')
-    seen.add(binding.slug)
+    const policy = write ? normalizeWriteBinding(binding) : { access: 'read', stages: normalizeStages(binding.stages) }
+    const scopes = (policy.stages ?? ['*']).map((stage) => binding.slug + ' ' + stage)
+    if (scopes.some((scope) => seen.has(scope)) || seen.has(binding.slug + ' *') ||
+        (!policy.stages && [...seen].some((scope) => scope.startsWith(binding.slug + ' ')))) {
+      throw new Error('A Composio tool can only be bound once per stage')
+    }
+    for (const scope of scopes) seen.add(scope)
     if ((binding.userId !== undefined && !validUser(binding.userId)) ||
         (binding.version !== undefined && !validVersion(binding.version))) {
       throw new Error('A Composio binding has an invalid user ID or tool version')
     }
     return { slug: binding.slug, connectedAccountId: accountId(binding.connectedAccountId),
-      userId: binding.userId, version: binding.version ?? 'latest' }
+      userId: binding.userId, version: binding.version ?? 'latest', ...policy }
   })
 }
 
-export async function loadComposioTools(config, bindings = [], signal) {
+/** Bindings a stage can use. Definitions saved before access levels existed hold read bindings only. */
+export function composioBindingsFor(bindings = [], stage) {
+  return bindings.filter(({ stages }) => !stages || stages.includes(stage))
+}
+
+function writeParameters(slug, parameters, { fields, fixed }) {
+  if ([...fields, ...Object.keys(fixed)].some((name) => !Object.hasOwn(parameters.properties, name))) {
+    throw new Error('The ' + slug + ' binding names an argument this tool version does not accept')
+  }
+  return {
+    ...parameters, additionalProperties: false,
+    properties: Object.fromEntries(fields.map((name) => [name, parameters.properties[name]])),
+    required: (parameters.required ?? []).filter((name) => fields.includes(name)),
+  }
+}
+
+/**
+ * Loads normalized bindings. Write bindings need `writes`, which supplies `check(binding)` for the standing
+ * approval and `reserve`/`release` to keep each write from running twice.
+ */
+export async function loadComposioTools(config, bindings = [], signal, writes) {
   const accounts = new Map()
-  return Promise.all(normalizeComposioBindings(bindings).map(async ({ slug, connectedAccountId, userId, version }) => {
+  return Promise.all(bindings.map(async (binding) => {
+    const { slug, connectedAccountId, userId, version = 'latest', access, fixed } = binding
+    const write = access === 'write'
+    const check = write ? writes?.check(binding) : null
+    if (write && !check) throw new Error('This Composio write has no approval in this run')
     if (!accounts.has(connectedAccountId)) accounts.set(connectedAccountId, getAccount(config, connectedAccountId, signal))
     const account = await accounts.get(connectedAccountId)
-    const toolkit = readTools[slug]
+    const toolkit = write ? writeTools[slug].toolkit : readTools[slug]
     if (account.status !== 'ACTIVE' || account.auth_config?.is_disabled || account.toolkit.slug !== toolkit ||
         (userId && account.user_id && userId !== account.user_id)) {
       throw new Error('Bound Composio account must be active and match its tool and configured user')
@@ -175,29 +212,54 @@ export async function loadComposioTools(config, bindings = [], signal) {
         typeof metadata.description !== 'string') {
       throw new Error('Composio returned an incompatible tool definition')
     }
+    const offered = write ? writeParameters(slug, parameters, binding) : parameters
     let validate
+    let validateOffered
     try {
       validate = jsonSchema.compile(parameters)
+      validateOffered = write ? jsonSchema.compile(offered) : validate
     } catch {
       throw new Error('Composio returned an incompatible tool schema')
     }
     return {
+      access: write ? 'write' : 'read',
       definition: { type: 'function', function: {
-        name: slug, description: redact(metadata.description.slice(0, 1_000), config.apiKey), parameters,
+        name: slug, description: redact(metadata.description.slice(0, 1_000), config.apiKey), parameters: offered,
       } },
       async execute(args, executionSignal = signal) {
-        if (!isObject(args) || Buffer.byteLength(JSON.stringify(args)) > 24 * 1024 || !validate(args)) {
+        const sent = write ? { ...args, ...fixed } : args
+        if (!isObject(args) || Buffer.byteLength(JSON.stringify(sent)) > 24 * 1024 || !validateOffered(args) || !validate(sent)) {
           throw new Error('Arguments did not match the Composio tool schema')
         }
-        const result = await request(config, 'tools/execute/' + slug, executionSignal, {
-          connected_account_id: connectedAccountId,
-          user_id: userId,
-          version: metadata.version,
-          arguments: args,
-        })
-        if (result?.successful !== true) throw new Error('The Composio tool reported an unsuccessful execution')
+        const key = write && writeKey(slug, sent)
+        if (write) {
+          check(args)
+          writes.reserve(binding, key, sent)
+        }
+        let result
+        try {
+          result = await request(config, 'tools/execute/' + slug, executionSignal, {
+            connected_account_id: connectedAccountId,
+            user_id: userId,
+            version: metadata.version,
+            arguments: sent,
+          })
+          if (result?.successful !== true) {
+            throw Object.assign(new Error('The Composio tool reported an unsuccessful execution'), { notSent: result?.successful === false })
+          }
+        } catch (error) {
+          if (!write) throw error
+          if (error.notSent) {
+            writes.release(binding, key)
+            throw error
+          }
+          throw new Error('The write may have gone through. Do not repeat it. Ask the operator to check the connected account')
+        }
         const output = JSON.stringify(redact(result.data ?? null, config.apiKey))
-        if (Buffer.byteLength(output) > maxOutputBytes) throw new Error('Composio tool output exceeded the model context limit')
+        if (Buffer.byteLength(output) > maxOutputBytes) {
+          if (write) return JSON.stringify({ completed: true, note: 'The response was too large to show.' })
+          throw new Error('Composio tool output exceeded the model context limit')
+        }
         return output
       },
     }

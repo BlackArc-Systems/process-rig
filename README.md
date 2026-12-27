@@ -283,7 +283,7 @@ ProcessRig is built for one trusted operator group per instance. [Enterprise eva
 | --- | --- |
 | **Access** | Loopback only by default. A shared operator token (24+ characters) is required before you expose it. HttpOnly, SameSite=Strict, 12-hour sessions, or a bearer token for the API. CSP and cross-origin blocking. |
 | **Credentials** | Provider and integration keys stay on the server, encrypted with AES-256-GCM in owner-only files. They never enter worker prompts. |
-| **Worker tools** | Factory and worker allowlists, protected paths, approved network hosts, and `preToolUse` hooks. MCP write tools need explicit `allowWrites`. Composio lookups are read-only. |
+| **Worker tools** | Factory and worker allowlists, protected paths, approved network hosts, and `preToolUse` hooks. MCP write tools need explicit `allowWrites`. Composio tools read by default. A write needs a named stage and an approval. |
 | **Verification** | Docker with `--network none`, a read-only root, dropped capabilities, and discarded writes. Run it locally or on a separate host. |
 | **Delivery** | A draft pull request only, only for opted-in projects, and only after at least one approved gate. |
 | **Audit** | Every thread event, gate decision, draft revision, and factory change is recorded. |

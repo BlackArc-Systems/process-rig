@@ -46,7 +46,7 @@ export function createAutomationScheduler({ config, factories, store, threads, p
       const [binding] = bindHttpTools(config.httpTools, [tool])
       data = await binding.execute(args, signal)
     } else if (kind === 'composio') {
-      const binding = definition.composio?.find(({ slug }) => slug === tool)
+      const binding = definition.composio?.find(({ slug, access }) => slug === tool && access !== 'write')
       if (!binding || !config.composio || !networkAllows(policies, 'https://backend.composio.dev')) throw new Error('The selected Composio tool is unavailable')
       const [connection] = await loadComposioTools(config.composio, [binding], signal)
       data = await connection.execute(args, signal)

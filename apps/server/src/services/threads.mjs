@@ -11,6 +11,7 @@ import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { applyGateDecision, applyParallelResult, applyWorkerResult, initialState, settleState } from '../../../../packages/engine/src/index.mjs'
+import { hasOptedOut } from '../../../../packages/composio/src/index.mjs'
 import { changeDirectory, demoSpec, readSpec } from '../../../../packages/engine/src/openspec.mjs'
 import { judgeWorkflow, runWorker, WorkerInputRequired } from '../../../../packages/harness-api/src/index.mjs'
 import { attachmentPath, exportPatch, inspectWorkspacePatch, listDeliverables, prepareAttachedWorkspace, prepareWorkspace, readTrackedFile, useWorkspaceTool, workspacePath } from '../../../../packages/sandbox/src/index.mjs'
@@ -479,6 +480,23 @@ export function createThreads(config, factories, store) {
             trace: (type, message, data) => { if (!stageSignal.aborted) save(thread, type, message, data) } })
         }
         let remaining = 6
+        function reserveWrite({ slug, approval }, key, args) {
+          stageSignal.throwIfAborted()
+          if (slug === 'TWILIO_SEND_SMS' && hasOptedOut(store.inboundEvents(thread.factoryId ?? 'default'), args.to_number)) {
+            throw new Error('This person opted out of texts. Do not contact them again')
+          }
+          if (thread.writes?.some((write) => write.key === key)) throw new Error('This run already made that exact change')
+          if (approval.type === 'preapproved' && thread.writes?.some((write) => write.tool === slug)) {
+            throw new Error('This run already sent its one preapproved text')
+          }
+          thread = save({ ...thread, writes: [...(thread.writes ?? []), { tool: slug, key }] }, 'connector.write', slug + ' started',
+            { tool: slug, approval: approval.gate ?? approval.type, key: key.slice(0, 12), stageId: stage.id, worker: worker.id })
+        }
+        function releaseWrite({ slug }, key) {
+          if (stageSignal.aborted) return
+          thread = save({ ...thread, writes: thread.writes.filter((write) => write.key !== key) }, 'connector.write_failed', slug + ' was not accepted',
+            { tool: slug, key: key.slice(0, 12), stageId: stage.id, worker: worker.id })
+        }
         async function dispatch(current, request, runSignal, chain) {
           const delegates = thread.definition.dynamicWorkers && chain.length < 3
             ? thread.definition.workers.filter((candidate) => !chain.includes(candidate.id) && candidate.spawnableBy?.includes(current.id))
@@ -493,6 +511,7 @@ export function createThreads(config, factories, store) {
             canRequestInput: chain.length === 1 && !thread.benchmark && (thread.stageInputs?.length ?? 0) < stageInputLimit,
             operatorInputs: thread.stageInputs?.filter(({ stageId }) => stageId === stage.id)
               .map(({ question, reason, response, attachments }) => ({ question, reason, response, attachments })),
+            reserveWrite, releaseWrite,
             delegate: async (args, childSignal) => {
               if (!delegates.includes(args?.worker)) throw new Error('This worker cannot spawn the requested delegate')
               if (remaining <= 0) throw new Error('The task has reached its delegation limit')
