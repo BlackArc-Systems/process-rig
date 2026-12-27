@@ -111,7 +111,7 @@ A `with` value is a literal or a data reference (`from`, optional `path` as a JS
 
 Every behavior result and every typed worker result is a record in the run store, named `<stage>.<save>`. Records are never updated: a second save is version 2. `{from: price.result}` reads the latest version and `{from: price.result, version: 1}` reads a fixed one. Data lives as long as the thread.
 
-The host also gives built-in data: `run.request` (prompt and attachments), `run.event` (the webhook or feed payload) and `run.gates` (each gate decision). `run.git` is reserved for the changed paths and commits of a run; the host does not fill it yet, so it reads as missing.
+The host also gives built-in data: `run.request` (prompt and attachments), `run.event` (the webhook or feed payload) and `run.gates` (each gate decision). `run.git` is `{head, changed}`: the workspace's HEAD commit and every path that differs from it (changed, deleted or new), read when the behavior stage starts. A thread with no workspace (demo mode) has no `run.git`, so it reads as missing. Example: `with: { changed: { from: run.git, path: /changed } }`.
 
 | Key | On | What it does |
 | --- | --- | --- |

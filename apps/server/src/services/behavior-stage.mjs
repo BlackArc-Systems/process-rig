@@ -4,7 +4,7 @@ import { builtinData, folderDigest, isDataRef } from '../../../../packages/behav
 import { pointerGet } from '../../../../packages/run-data/src/index.mjs'
 import { checkHookPolicies } from '../../../../packages/factory-policy/src/hooks.mjs'
 import { checkBehaviorInput, inputsDigest, runBehavior } from '../../../../packages/sandbox/src/behavior.mjs'
-import { useWorkspaceTool } from '../../../../packages/sandbox/src/index.mjs'
+import { useWorkspaceTool, workspaceGit } from '../../../../packages/sandbox/src/index.mjs'
 
 export function builtinRunData(thread) {
   return {
@@ -43,6 +43,10 @@ export async function executeBehaviorStage({ stage, thread, repo, signal, config
   const { manifest, data: name } = stage.behavior
   if (folderDigest(manifest.code) !== manifest.digest) throw new Error(stage.name + ': the behavior code does not match its recorded digest')
   checkHookPolicies(hooks, 'behavior:' + manifest.id, undefined)
+  // run.git is read from the workspace when this stage asks for it, so it is current at this point in the run.
+  if (repo && Object.values(stage.behavior.with).some((value) => isDataRef(value) && value.from === 'run.git')) {
+    thread = { ...thread, runGit: await workspaceGit(repo, signal) }
+  }
   const input = behaviorInput(stage, thread, data)
   checkBehaviorInput(manifest, input)
   const missingSecret = manifest.secrets.find((secret) => !config.hostSecret?.(secret))

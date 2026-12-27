@@ -82,6 +82,22 @@ export async function inspectWorkspacePatch(repo, signal) {
   }
 }
 
+// run.git for behavior inputs: HEAD and every path that differs from it (changed, deleted or new).
+// Uses a scratch index, so the workspace's own index is untouched.
+export async function workspaceGit(repo, signal) {
+  const scratch = await mkdtemp(join(tmpdir(), 'processrig-git-'))
+  const index = join(scratch, 'index')
+  try {
+    const head = (await git(['rev-parse', 'HEAD'], repo, signal)).stdout.toString().trim()
+    await git(['read-tree', 'HEAD'], repo, signal, index)
+    await git(['add', '-A', '--', '.'], repo, signal, index)
+    const { stdout } = await git(['diff', '--cached', '--no-renames', '--name-only', '-z', 'HEAD', '--'], repo, signal, index)
+    return { head, changed: stdout.toString().split('\0').filter(Boolean).sort() }
+  } finally {
+    await rm(scratch, { recursive: true, force: true })
+  }
+}
+
 export async function applyWorkspacePatch(repo, patch, path, signal) {
   if (!patch.length) return
   await writeFile(path, patch, { mode: 0o600 })

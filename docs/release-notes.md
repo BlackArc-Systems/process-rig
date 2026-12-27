@@ -22,6 +22,7 @@ What changed in each release, newest first.
 - **Stage data.** Behavior and typed worker results are versioned records. Rework adds a version; nothing is overwritten. The run inspector lists them.
 - **Routing in code.** `x-blackarc.if` tests data on edges and gates without the routing model.
 - **Data scorers.** `x-blackarc.method: data` scores a run on a data test, at zero tokens.
+- **run.git.** A behavior stage can read the workspace's changed paths and HEAD as `run.git`.
 - **Write effects.** A behavior that writes to an outside system needs an unconditional human gate before it, and a retry never sends a write twice.
 - **Skill stacks.** A worker can load an exported skill stack in a fixed order, checked by digest. [Skill stacks](skill-stacks.md)
 - **Studio.** Code badges on behavior stages, behavior rows with input and output in the trace.
