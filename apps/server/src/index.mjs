@@ -10,7 +10,7 @@ import { basename, extname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { publicProviders, resolveModel, safeCatalog, validModelId } from '../../../packages/model-providers/src/config.mjs'
 import { discoverModels } from '../../../packages/model-providers/src/index.mjs'
-import { createComposioAuthLink, listComposioAccounts, composioReadTools } from '../../../packages/composio/src/index.mjs'
+import { createComposioAuthLink, listComposioAccounts, composioReadTools, composioWriteTools } from '../../../packages/composio/src/index.mjs'
 import { openRunStore } from '../../../packages/run-store/src/index.mjs'
 import { openFactories } from './services/factories.mjs'
 import { readConfig, root } from './config.mjs'
@@ -482,7 +482,7 @@ export async function startServer(config = readConfig()) {
       if (operation === 'connections' && method === 'GET') {
         const ids = [...new Set((definition.composio ?? []).map(({ connectedAccountId }) => connectedAccountId))]
         const accounts = ids.length && config.composio ? await listComposioAccounts(config.composio, ids, AbortSignal.timeout(20_000)) : []
-        return json(response, 200, { configured: Boolean(config.composio), tools: composioReadTools, accounts })
+        return json(response, 200, { configured: Boolean(config.composio), tools: composioReadTools, writeTools: composioWriteTools, accounts })
       }
       if (operation === 'auth-link' && method === 'POST') {
         if (!config.composio) throw new HttpError(503, 'Configure BSF_COMPOSIO_API_KEY to create connection links')

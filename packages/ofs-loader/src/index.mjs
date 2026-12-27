@@ -50,6 +50,22 @@ function validate(ajv, schema, value, file) {
   }
 }
 
+function checkComposioBindings(bindings, stages, workers) {
+  const gates = new Set(stages.flatMap((stage) => stage.gates.map(({ id }) => id)));
+  for (const { slug, access, stages: ids, approval } of bindings) {
+    for (const id of ids ?? []) {
+      const stage = stages.find((item) => item.id === id && item.kind === 'worker');
+      if (!stage) throw new Error('factory.yaml: ' + slug + ' is bound to an unknown worker stage ' + id);
+      if (access !== 'write') continue;
+      const needed = approval.type === 'gate' ? 3 : 4;
+      if (!(workers.get(stage.worker).automationLevel >= needed)) {
+        throw new Error('factory.yaml: ' + slug + ' in stage ' + id + ' needs worker ' + stage.worker + ' at automationLevel ' + needed);
+      }
+    }
+    if (approval?.type === 'gate' && !gates.has(approval.gate)) throw new Error('factory.yaml: ' + slug + ' names an unknown gate ' + approval.gate);
+  }
+}
+
 export async function loadFactory(root, { sharedSources, pins } = {}) {
   const directory = await realpath(root);
   const ajv = await (validators ??= loadValidators());
@@ -203,6 +219,10 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
     if (provider !== undefined && (typeof provider !== 'string' || !providerId.test(provider))) {
       throw new Error(file + ': x-blackarc.provider must be a provider profile ID');
     }
+    const automationLevel = data['x-blackarc']?.automationLevel;
+    if (automationLevel !== undefined && ![0, 1, 2, 3, 4].includes(automationLevel)) {
+      throw new Error(file + ': automationLevel must be 0 observe, 1 recommend, 2 prepare, 3 execute with approval, or 4 bounded autonomy');
+    }
     const workerTools = data['x-blackarc']?.tools;
     const workerSkills = data['x-blackarc']?.skills;
     const commands = data['x-blackarc']?.commands;
@@ -234,7 +254,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
     workers.push({
       id, name: data['x-blackarc']?.displayName ?? id, role: data.workerRole ?? 'custom',
       description: data.description ?? '', prompt, ...settings,
-      provider, tools: workerTools ?? (localTools.length ? localTools.map(({ name }) => name) : undefined), localTools,
+      automationLevel, provider, tools: workerTools ?? (localTools.length ? localTools.map(({ name }) => name) : undefined), localTools,
       commands,
       skills: skillList.filter((skill) => !workerSkills || workerSkills.some((value) => selects(skill, value))),
       runner, networkPolicy: normalizeNetwork(data.networkPolicy), secretNames: data.secrets ?? defaults.secrets ?? governance.secretNames,
@@ -335,6 +355,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
 
   if (blueprint?.['x-blackarc']?.parallel === true) throw new Error('Parallel execution must be inside a nested scope');
   if (blueprint) await compileScope(blueprint);
+  checkComposioBindings(composio, stages, byWorker);
   const visitedWorkers = new Set();
   function checkContainment(id, active = new Set()) {
     if (active.has(id)) throw new Error('Blueprint worker containment must be acyclic');
@@ -441,6 +462,9 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
     const schedules = normalizeSchedules(data.triggers, rule);
     if (new Set(schedules.map(({ id }) => id)).size !== schedules.length) throw new Error(file + ': schedule names must be unique');
     const { source, poll } = normalizePoll(rule);
+    if (poll?.kind === 'composio' && composio.some(({ slug, access }) => access === 'write' && slug === poll.tool)) {
+      throw new Error(file + ': scheduled polls can only use read tools');
+    }
     const webhookTriggers = (data.triggers ?? []).filter((trigger) =>
       trigger.provider === 'webhook' && (!rule.blueprintId || trigger.filter?.source !== undefined)).map(({ event, filter = {} }) => {
       const { source, ...fields } = filter;

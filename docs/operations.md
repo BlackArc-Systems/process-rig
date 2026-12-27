@@ -254,7 +254,7 @@ The bundled definition uses `auto`, which resolves to the profile's default when
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
-| `BSF_COMPOSIO_API_KEY` | Fallback Composio project API key for configured read-only tools | Unset |
+| `BSF_COMPOSIO_API_KEY` | Fallback Composio project API key for configured tools | Unset |
 | `BSF_HTTP_TOOLS` | JSON registry of HTTP tools factories can bind | `{}` |
 | `BSF_MCP_SERVERS` | JSON registry of approved MCP endpoints and exact tool names | `{}` |
 | `BSF_EVENT_SOURCES` | JSON registry of HTTP feeds and Jira Cloud searches | `{}` |
@@ -487,7 +487,7 @@ Saved keys take effect immediately and override `BSF_COMPOSIO_API_KEY`. Select *
 
 1. In **Factory → Blueprint & files**, open **Connected accounts and tool bindings**.
 2. Use **Create connection link** to authorize an account, or enter an existing connected account ID.
-3. Choose an allowed read-only tool, select **Add binding**, and save the factory draft.
+3. Choose **Read** or **Read and write**, pick an allowed tool, and select **Save binding**. A write tool also asks for the stage that can use it and its approval.
 
 The same bindings can be set in `x-blackarc.composio`. The toolkit and active account must match the tool. Include `userId` if the connection requires it, and set `version` if you want to pin the tool definition. [Composio authentication](https://docs.composio.dev/reference/v3/authentication) · [Connected tool execution](https://docs.composio.dev/reference/api-reference/tools)
 
@@ -498,7 +498,58 @@ x-blackarc:
       connectedAccountId: ca_example_account
 ```
 
-The ProcessRig allowlist covers selected read actions for GitHub, Jira, Linear, and Slack. Jira bindings can fetch an issue or project. The built-in Jira search event source handles polling by JQL. The factory API's `GET /api/v1/factories/:id/connections` response lists the supported tool slugs and the accounts bound to that factory.
+The ProcessRig read allowlist covers selected actions for GitHub, Gmail, Google Calendar, Google Sheets, Jira, Linear, Slack, and Twilio. Add `stages` to a read binding to offer it only in those stages. Jira bindings can fetch an issue or project. The built-in Jira search event source handles polling by JQL. The factory API's `GET /api/v1/factories/:id/connections` response lists the supported tool slugs and the accounts bound to that factory.
+
+### Let a factory write through Composio
+
+A binding reads by default. Set `access: write` to let one stage change a connected account. ProcessRig checks the approval in code before it calls Composio.
+
+```yaml
+x-blackarc:
+  composio:
+    - slug: TWILIO_SEND_SMS
+      connectedAccountId: ca_example_sms
+      access: write
+      stages: [send]
+      approval: {gate: approve-text}
+      fields: [to_number, body]
+      fixed: {from_number: "+15550001111", account_sid: ACexample}
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `stages` | Required. The worker stages that are offered the tool. Bind the same tool again for other stages if they need a different approval. |
+| `approval: {gate: <id>}` | The latest decision at that gate must be an approval. Every field must match one approved `deliverables/` file. |
+| `approval: {preapproved: {field, replyTo, texts}}` | For replies to an event. `replyTo` must equal the sender in the event's `contextPath`, the `field` text must be one of `texts`, and a run sends one. An opt-out word such as STOP blocks the reply. |
+| `approval: none` | Allowed only for tools that stay inside the business, such as a sheet row. |
+| `fields` | The arguments a worker can fill. All others are hidden and refused. |
+| `fixed` | Arguments the operator sets. A worker cannot see or change them. |
+
+| Write tool | Reaches people outside |
+| --- | --- |
+| `GMAIL_CREATE_EMAIL_DRAFT` | No. It leaves a draft in the mailbox. |
+| `GOOGLESHEETS_SPREADSHEETS_VALUES_APPEND`, `GOOGLESHEETS_UPSERT_ROWS` | No |
+| `GOOGLECALENDAR_CREATE_EVENT`, `TWILIO_SEND_SMS` | Yes. These always need a gate or preapproved texts. |
+
+The worker must send every argument in `fields`. ProcessRig accepts a value when the approved file has it as a `field: value` line, such as `to_number: +15552223333`, or as a whole fenced block. Part of a block is refused. Items in a list can also match whole lines. Put one action in each file, so a recipient cannot be paired with another file's text. An operator edit at the gate becomes the approved version.
+
+If a polled text from a number is an opt-out word such as STOP, ProcessRig refuses every later `TWILIO_SEND_SMS` to that number from the same factory, including text that was already approved. It does not read START as consent, so an operator must text that person by hand. Opt-outs worded another way, such as a full sentence, are not detected. Keep the provider's own STOP handling on.
+
+Each write runs once per thread. If Composio does not confirm a write, the worker is told not to repeat it, and a stage retry will not send it again. The trace records `connector.write` with the tool, the approval, and a short fingerprint instead of the values.
+
+### Set a worker's automation level
+
+Set `x-blackarc.automationLevel` in the worker frontmatter. ProcessRig enforces the level when it validates the factory and when the worker runs.
+
+| Level | Name | What the worker can do |
+| --- | --- | --- |
+| 0 | Observe | Read and report. No file writes. |
+| 1 | Recommend | Read and propose. No file writes. |
+| 2 | Prepare | Write files for review. |
+| 3 | Execute with approval | Use write tools after a gate approval. |
+| 4 | Bounded autonomy | Also use preapproved texts, `approval: none` bindings, and MCP write tools. |
+
+A worker without a level keeps its earlier file and MCP access and cannot use Composio write tools. Registered HTTP tools have no read or write marking, so bind only endpoints that are safe at every level.
 
 ### Use Composio email for quote intake
 
@@ -508,7 +559,7 @@ The ProcessRig allowlist covers selected read actions for GitHub, Jira, Linear, 
 4. Supply cost evidence through an approved tool, repository, or file attachment. Review the customer draft separately from the internal costs and margin. Approve it for handoff or return it for corrections. The quote and internal report are downloadable artifacts.
 
 > [!NOTE]
-> The Gmail actions fetch email for intake. The operator handles customer delivery.
+> In this example the Gmail actions fetch email for intake. The operator handles customer delivery.
 
 The quoting example includes a read-only ERP tool registration, a sample request and response, and the pricing worker's reference sheet. [Quoting factory integration example](../factories/examples/quoting/README.md)
 
