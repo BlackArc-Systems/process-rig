@@ -222,13 +222,15 @@ export async function runBehavior({ behavior, input, responses, phase = 'run', i
 export async function testBehavior({ behavior, image, sandbox = true, signal }) {
   const results = []
   for (const fixture of behavior.fixtures) {
+    let workspace
     try {
+      if (behavior.workspace === 'read') workspace = await fixtureWorkspace(fixture.workspace ?? {})
       const once = async () => {
         let plan
         if (behavior.connections.length) {
-          plan = (await runBehavior({ behavior, input: fixture.input, phase: 'plan', image, sandbox, signal })).raw
+          plan = (await runBehavior({ behavior, input: fixture.input, phase: 'plan', image, sandbox, workspace, signal })).raw
         }
-        const run = await runBehavior({ behavior, input: fixture.input, responses: fixture.responses, image, sandbox, signal })
+        const run = await runBehavior({ behavior, input: fixture.input, responses: fixture.responses, image, sandbox, workspace, signal })
         return { plan, run }
       }
       const first = await once()
@@ -246,7 +248,18 @@ export async function testBehavior({ behavior, image, sandbox = true, signal }) 
     } catch (error) {
       signal?.throwIfAborted()
       results.push({ fixture: fixture.name, pass: false, reason: error.message + (error.stderr ? '\n' + error.stderr.slice(-2000) : '') })
+    } finally {
+      if (workspace) await rm(workspace, { recursive: true, force: true })
     }
   }
   return results
+}
+
+async function fixtureWorkspace(files) {
+  const directory = await mkdtemp(join(tmpdir(), 'processrig-fixture-workspace-'))
+  for (const [path, text] of Object.entries(files)) {
+    await mkdir(dirname(join(directory, path)), { recursive: true })
+    await writeFile(join(directory, path), text)
+  }
+  return directory
 }

@@ -126,7 +126,10 @@ export async function readBehavior(tree, { label, sourceCommit } = {}) {
     const responses = code[base + 'responses.json'] && parseJson(code[base + 'responses.json'], name + ': ' + base + 'responses.json')
     const plan = code[base + 'plan.json'] && parseJson(code[base + 'plan.json'], name + ': ' + base + 'plan.json')
     if (connections.length && !responses) fail('fixture ' + fixture + ' needs responses.json because the behavior has connections')
-    return { name: fixture, input, expected, ...(responses && { responses }), ...(plan && { plan }) }
+    // fixtures/<case>/workspace/** is the workspace copy a workspace: read behavior sees in behavior test.
+    const files = Object.entries(code).filter(([path]) => path.startsWith(base + 'workspace/'))
+    const workspace = files.length ? Object.fromEntries(files.map(([path, text]) => [path.slice(base.length + 10), text])) : undefined
+    return { name: fixture, input, expected, ...(responses && { responses }), ...(plan && { plan }), ...(workspace && { workspace }) }
   })
   return {
     id: name, version: data.version, major: Number(version[1]), description: data.description.trim(),
