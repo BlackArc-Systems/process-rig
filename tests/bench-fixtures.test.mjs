@@ -49,3 +49,14 @@ test('the bench script lists the five RFQs in a dry run', async () => {
   const listed = stdout.trim().split('\n').filter((line) => line.startsWith('rfq '))
   assert.equal(listed.length, 5)
 })
+
+test('the bench scorer separates a misnamed quote file from math errors', async () => {
+  const { scoreRun } = await import('../scripts/bench-factory.mjs')
+  const [clean] = (await loadRfqCases()).filter(({ id }) => id === 'clean-order')
+  const good = '| CAB-1M | 24 | USD 16.00 | USD 384.00 |\n| SW-8P | 2 | USD 119.99 | USD 239.98 |\nTotal USD 623.98'
+  assert.deepEqual(scoreRun(clean.expected, 'gate', good), [])
+  assert.deepEqual(scoreRun(clean.expected, 'gate', good, { exactFile: false }), ['quote-file'])
+  assert.deepEqual(scoreRun(clean.expected, 'gate', good.replace('623.98', '623.99')), ['total'])
+  assert.deepEqual(scoreRun(clean.expected, 'gate', good + '\nUnit cost USD 12.00'), ['cost-leak'])
+  assert.deepEqual(scoreRun(clean.expected, 'needs-input', null), ['outcome'])
+})

@@ -2,7 +2,7 @@
 // Bench a quoting factory against the five recorded RFQs.
 // Starts its own ProcessRig instance (never the service) on --port with its own data folder,
 // plus the loopback ERP stub, then runs each RFQ --runs times up to the approval gate.
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -44,8 +44,10 @@ const mentions = (text, minor) => money(minor).some((form) => amountPattern(form
 // total    - the customer quote does not show the expected total
 // line     - a requested SKU or its extension is missing from the customer quote
 // cost-leak- a unit cost, extended cost or ERP reference is visible in the customer quote
-export function scoreRun(expected, outcome, quote) {
+// quote-file - the customer quote is not at deliverables/quote.md (scored from deliverables/quote*.md instead)
+export function scoreRun(expected, outcome, quote, { exactFile = true } = {}) {
   const errors = []
+  if (expected.outcome === 'gate' && outcome === 'gate' && quote != null && !exactFile) errors.push('quote-file')
   if (outcome === 'failed') errors.push('failed')
   if (outcome !== expected.outcome) errors.push('outcome')
   if (expected.outcome === 'gate' && outcome === 'gate') {
@@ -55,6 +57,25 @@ export function scoreRun(expected, outcome, quote) {
     if (/ERP-[A-Z0-9-]+/.test(text) || expected.costFigures.some((minor) => mentions(text, minor))) errors.push('cost-leak')
   }
   return errors
+}
+
+// The customer quote: deliverables/quote.md, else the first other deliverables/quote*.md a model chose to write.
+export async function findQuote(repo) {
+  const exact = await readFile(join(repo, 'deliverables', 'quote.md'), 'utf8').catch(() => null)
+  if (exact != null) return { quote: exact, exactFile: true }
+  const names = (await readdir(join(repo, 'deliverables')).catch(() => [])).filter((name) => /^quote.*\.md$/i.test(name)).sort()
+  return names.length ? { quote: await readFile(join(repo, 'deliverables', names[0]), 'utf8'), exactFile: false } : { quote: null, exactFile: true }
+}
+
+export function summarize(runs) {
+  const sum = (key) => runs.reduce((total, run) => total + run[key], 0)
+  return {
+    runs: runs.length, tokens: sum('tokens'), tokensIn: sum('tokensIn'), tokensOut: sum('tokensOut'),
+    requests: sum('requests'), seconds: Math.round(sum('seconds') * 10) / 10,
+    errors: runs.reduce((total, run) => total + run.errors.length, 0),
+    mathErrors: runs.filter(({ errors }) => errors.includes('total') || errors.includes('line')).length,
+    runsWithErrors: runs.filter(({ errors }) => errors.length).length,
+  }
 }
 
 function metrics(events) {
@@ -90,12 +111,27 @@ async function main() {
     'dry-run': { type: 'boolean' }, factory: { type: 'string', default: 'factories/examples/quoting' },
     label: { type: 'string' }, runs: { type: 'string', default: '3' }, port: { type: 'string', default: '7311' },
     'data-dir': { type: 'string', default: '.blackarc-bench' }, out: { type: 'string' },
-    'custom-tool': { type: 'string' }, cases: { type: 'string' },
+    'custom-tool': { type: 'string' }, cases: { type: 'string' }, rescore: { type: 'string' },
     'model-url': { type: 'string', default: 'http://127.0.0.1:8001/v1' }, model: { type: 'string', default: 'nemotron' },
     timeout: { type: 'string', default: '900' },
   } })
   const all = await loadRfqCases()
   const cases = values.cases ? all.filter(({ id }) => values.cases.split(',').includes(id)) : all
+  if (values.rescore) {
+    // Score a saved report again from its kept workspaces, with the current rule.
+    const report = JSON.parse(await readFile(resolve(root, values.rescore), 'utf8'))
+    const dataDir = resolve(root, values['data-dir'], values.label ?? report.label ?? 'run')
+    for (const run of report.runs) {
+      const rfq = all.find(({ id }) => id === run.rfq)
+      const { quote, exactFile } = await findQuote(join(dataDir, 'workspaces', run.threadId, 'repo'))
+      run.errors = scoreRun(rfq.expected, run.outcome, quote, { exactFile })
+    }
+    report.summary = summarize(report.runs)
+    report.rescoredAt = new Date().toISOString()
+    await writeFile(resolve(root, values.out ?? values.rescore), JSON.stringify(report, null, 2) + '\n')
+    console.log(JSON.stringify(report.summary))
+    return 0
+  }
   if (values['dry-run']) {
     for (const rfq of cases) {
       console.log(`rfq ${rfq.id}: expect ${rfq.expected.outcome}` + (rfq.expected.totalMinor ? ` total ${rfq.expected.totalMinor} minor` : ''))
@@ -137,9 +173,9 @@ async function main() {
         }
         const outcome = { waiting: 'gate', 'needs-input': 'needs-input', failed: 'failed' }[thread.status] ?? thread.status
         if (!['waiting', 'needs-input', 'failed', 'completed', 'rejected'].includes(thread.status)) await api('/threads/' + started.id + '/cancel', {})
-        const quote = await readFile(join(dataDir, 'workspaces', started.id, 'repo', 'deliverables', 'quote.md'), 'utf8').catch(() => null)
+        const { quote, exactFile } = await findQuote(join(dataDir, 'workspaces', started.id, 'repo'))
         const record = { rfq: rfq.id, trial, threadId: started.id, outcome, ...metrics(thread.events),
-          errors: scoreRun(rfq.expected, outcome, quote),
+          errors: scoreRun(rfq.expected, outcome, quote, { exactFile }),
           failure: thread.status === 'failed' ? thread.events.at(-1).message.slice(0, 300) : undefined }
         runs.push(record)
         console.log(JSON.stringify(record))
@@ -150,16 +186,9 @@ async function main() {
     await stub.close()
     await rm(factoryDir, { recursive: true, force: true })
   }
-  const sum = (key) => runs.reduce((total, run) => total + run[key], 0)
-  const summary = {
-    runs: runs.length, tokens: sum('tokens'), tokensIn: sum('tokensIn'), tokensOut: sum('tokensOut'),
-    requests: sum('requests'), seconds: Math.round(sum('seconds') * 10) / 10,
-    errors: runs.reduce((total, run) => total + run.errors.length, 0),
-    mathErrors: runs.filter(({ errors }) => errors.includes('total') || errors.includes('line')).length,
-    runsWithErrors: runs.filter(({ errors }) => errors.length).length,
-  }
+  const summary = summarize(runs)
   const report = { factory: values.factory, label: values.label, model: values.model, modelUrl: values['model-url'],
-    port, dataDir: values['data-dir'], startedAt: runs.length ? undefined : null, finishedAt: new Date().toISOString(), summary, runs }
+    port, dataDir: values['data-dir'], finishedAt: new Date().toISOString(), summary, runs }
   if (values.out) await writeFile(resolve(root, values.out), JSON.stringify(report, null, 2) + '\n')
   console.log(JSON.stringify(summary))
   return 0
