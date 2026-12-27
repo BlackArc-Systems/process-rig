@@ -31,7 +31,7 @@ What ProcessRig validates and runs from the Open Factory Spec, and where the ope
 **Operator boundaries**
 
 - ProcessRig's runtime extensions use `x-blackarc`.
-- Behaviors, stage data, data tests, and skill stacks are extensions. A factory that uses them still validates against 0.2.0, and a behavior stage keeps `worker` and `prompt`. [Extension keys](open-factory-spec.md#extension-keys-for-behaviors-and-stacks)
+- Behaviors, stage data, data tests, skill stacks, and stage time limits are extensions. A factory that uses them still validates against 0.2.0, and a behavior stage keeps `worker` and `prompt`. [Extension keys](open-factory-spec.md#extension-keys-for-behaviors-and-stacks)
 - Historical 0.1 and Warp's `v1alpha1` runtime format require conversion.
 
 ### §2 Layout and identity
@@ -123,6 +123,7 @@ What ProcessRig validates and runs from the Open Factory Spec, and where the ope
 
 - `spawnableBy` defines the allowance for a worker, with a foreman-only default for regular workers.
 - The runtime bounds delegation and rejects recursive delegation within a chain.
+- The `x-blackarc.timeoutMinutes` extension sets an optional time limit for the worker's stages. With none set, a stage has no time limit. Cancel stops a stage at once either way. A single model request still ends after `BSF_MODEL_IDLE_TIMEOUT_MINUTES` with no data.
 
 ### §5.3 Blueprints
 
@@ -137,6 +138,7 @@ What ProcessRig validates and runs from the Open Factory Spec, and where the ope
 - Inline worker continuity uses recorded results.
 - Approval gates collect the operator's decision and comments.
 - The `x-blackarc.parallel` extension provides isolated branches and a conflict-checked join.
+- The `x-blackarc.timeoutMinutes` extension on a worker stage overrides its worker's limit. `0` means no limit. A scope or behavior stage refuses it; a behavior uses its own `timeoutSeconds`.
 - The `x-blackarc.behavior` extension runs a stage in code in the locked runner, saves a versioned data record, and needs an approved runner image. [Behaviors](behaviors.md)
 - The `x-blackarc.if` extension routes edges and gates on data in code. A behavior's conditional edges must all carry it, a worker field it reads must be an enum or a boolean, and only behavior data can skip a gate.
 - A behavior with `effects: write` loads only behind an unconditional gate that no rejection can bypass. Writes are journaled so a retry does not repeat them.

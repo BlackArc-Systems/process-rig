@@ -169,7 +169,7 @@ Keep runtime-specific settings under `x-blackarc`. ProcessRig uses extensions fo
 
 ### Extension keys for behaviors and stacks
 
-These keys add code steps, typed data, routing in code, and ordered skill stacks. Each one sits under `x-blackarc`, so every factory still passes OFS 0.2.0 validation, and another runtime reads a behavior stage as a plain worker stage. [Behaviors](behaviors.md) · [Skill stacks](skill-stacks.md)
+These keys add code steps, typed data, routing in code, ordered skill stacks, and stage time limits. Each one sits under `x-blackarc`, so every factory still passes OFS 0.2.0 validation, and another runtime reads a behavior stage as a plain worker stage. [Behaviors](behaviors.md) · [Skill stacks](skill-stacks.md)
 
 | Key | Where | What it does |
 | --- | --- | --- |
@@ -181,6 +181,7 @@ These keys add code steps, typed data, routing in code, and ordered skill stacks
 | `x-blackarc.method: data` with `x-blackarc.if` | scorer | Pass or fail on a data test, with no model. |
 | `x-blackarc.stack` (`use`, `phase`) | worker | Give the worker its exported stack skills in rank order, header first. |
 | `x-blackarc.stackExport` | stack header `SKILL.md` | The file list, layers, and digests that `stack export` wrote. |
+| `x-blackarc.timeoutMinutes` | worker or worker stage | Optional time limit for a worker stage, in whole minutes up to 10080. `0` means no limit. The stage value wins over the worker value, which wins over `BSF_WORKER_TIMEOUT_MINUTES`. With none set, a stage has no time limit. |
 
 ### Parallel stages
 

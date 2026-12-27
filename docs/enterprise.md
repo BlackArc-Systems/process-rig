@@ -86,6 +86,7 @@ Provider and connector configuration uses server-held credentials.
 | --- | --- |
 | `BSF_CONCURRENCY` | Bounds active thread stages |
 | `BSF_PARALLELISM` | Caps concurrent branches in a parallel scope |
+| `BSF_WORKER_TIMEOUT_MINUTES` | Optional default time limit for a worker stage. Unset means no limit |
 | `GET /healthz` | Liveness check. It reports HTTP service availability |
 
 - **Scaling:** keep the SQLite state on one host and scale model serving and Docker verification separately.

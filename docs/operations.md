@@ -226,6 +226,7 @@ Store tokens and model keys in the process environment, a local `.env` file, or 
 | `BSF_PROJECTS` | JSON object mapping project IDs to local Git repository paths | `{}` |
 | `BSF_CONCURRENCY` | Maximum concurrent worker stages, from 1 to 16 | `2` |
 | `BSF_PARALLELISM` | Maximum concurrent branches within a parallel scope, from 1 to 8 | `3` |
+| `BSF_WORKER_TIMEOUT_MINUTES` | Default time limit for a worker stage, in whole minutes up to 10080. `0` or unset means no limit. A worker's or stage's `x-blackarc.timeoutMinutes` overrides it | Unset (no limit) |
 | `BSF_TOKEN` | Shared operator token, at least 24 characters when configured | Unset |
 | `BSF_SECURE_COOKIE` | Set to `true` when serving the workspace over HTTPS | `false` |
 | `BSF_CODING_TEMPLATE_DIR` | Local factory source directory to offer as **Coding workflow** in the factory creator | Unset |
@@ -239,6 +240,7 @@ Store tokens and model keys in the process environment, a local `.env` file, or 
 | `BSF_PROVIDER_PLUMB`, `BSF_PROVIDER_RIVET`, `BSF_PROVIDER_FOLIO` | Override the provider for a bundled role | Default profile |
 | `BSF_MODEL_PLUMB`, `BSF_MODEL_RIVET`, `BSF_MODEL_FOLIO` | Override the bundled role model with a plain or profile-qualified ID | Worker model or profile default |
 | `BSF_MODEL_BASE_URL` | Base URL for the legacy OpenAI-compatible profile | Unset |
+| `BSF_MODEL_IDLE_TIMEOUT_MINUTES` | End one model request that sends no data for this long, from 1 to 1440 minutes. The timer restarts on every chunk, so it never caps a long answer or a long stage | `10` |
 | `BSF_MODEL_API_KEY` | Optional credential for the legacy profile | Unset |
 
 The bundled definition uses `auto`, which resolves to the profile's default when a role model is unset.

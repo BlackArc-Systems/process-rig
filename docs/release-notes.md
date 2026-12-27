@@ -4,7 +4,7 @@ What changed in each release, newest first.
 
 | Release | Headline |
 | --- | --- |
-| [Unreleased](#unreleased) | Behaviors (jobs in code), stage data, routing in code, data scorers, skill stacks |
+| [Unreleased](#unreleased) | Behaviors (jobs in code), stage data, routing in code, data scorers, skill stacks, no stage time limit by default |
 | [0.5.0](#050) | Read and write access for Composio tools, approvals checked in code, worker automation levels |
 | [0.4.0](#040) | Factory operations views, revision history and restore, blueprint navigation, rewritten guides |
 | [0.3.0](#030) | Ticket and email intake, Factory Studio updates, business workflow templates, shared components |
@@ -26,11 +26,13 @@ What changed in each release, newest first.
 - **Write effects.** A behavior that writes to an outside system needs an unconditional human gate before it, and a retry never sends a write twice.
 - **Skill stacks.** A worker can load an exported skill stack in a fixed order, checked by digest. [Skill stacks](skill-stacks.md)
 - **Studio.** Code badges on behavior stages, behavior rows with input and output in the trace.
+- **No stage time limit by default.** A worker stage used to stop after 5 minutes. Now it runs until it finishes or you cancel it. To set a limit, use `x-blackarc.timeoutMinutes` on the stage or the worker, or `BSF_WORKER_TIMEOUT_MINUTES` on the host. The most specific one wins, and `0` means no limit. Studio shows the limit in the stage details.
+- **Model idle timeout.** One model request that sends no data for 10 minutes now fails (`BSF_MODEL_IDLE_TIMEOUT_MINUTES`). The timer restarts on every chunk, so a long streaming answer is never cut. ChatGPT plan answers no longer stop at 2 minutes.
 - **Quoting example.** `factories/examples/quoting-blocks` uses two model stages instead of four. In a 15-run bench, tokens fell 80% with zero math errors. [Benchmark](benchmarks/quoting-blocks.md)
 
 ### Upgrade notes
 
-- Nothing changes for a factory that does not use the new keys.
+- Nothing changes for a factory that does not use the new keys, except that worker stages no longer stop at 5 minutes. To keep a cap, set `BSF_WORKER_TIMEOUT_MINUTES=5`.
 - To run behaviors for real, build the runner image and add it to `BSF_BEHAVIOR_RUNNERS` and `BSF_RUNNER_IMAGES`. [Run a behavior on the host](behaviors.md#run-a-behavior-on-the-host)
 - To use shared behaviors, register the Git source in `BSF_OFS_SHARED_SOURCES`.
 
