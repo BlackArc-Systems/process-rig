@@ -44,6 +44,24 @@ export function openRunStore(path) {
       document TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS factory_audit_timeline ON factory_audit(factory_id, id DESC);
+    CREATE TABLE IF NOT EXISTS stage_data (
+      thread_id TEXT NOT NULL REFERENCES threads(id),
+      name TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      value TEXT NOT NULL,
+      producer TEXT NOT NULL,
+      behavior TEXT,
+      behavior_version TEXT,
+      digest TEXT,
+      source_commit TEXT,
+      inputs_digest TEXT,
+      attempt INTEGER,
+      demo INTEGER NOT NULL DEFAULT 0,
+      files TEXT,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (thread_id, name, version)
+    );
+    CREATE INDEX IF NOT EXISTS stage_data_cache ON stage_data(thread_id, name, digest, inputs_digest);
   `)
 
   const select = db.prepare('SELECT document FROM threads WHERE id = ?')
@@ -66,6 +84,26 @@ export function openRunStore(path) {
   const countJobs = db.prepare('SELECT count(*) AS count FROM lifecycle_jobs WHERE thread_id = ?')
   const insertAudit = db.prepare('INSERT INTO factory_audit (factory_id,document) VALUES (?,?)')
   const selectAudit = db.prepare('SELECT id,document FROM factory_audit WHERE factory_id = ? ORDER BY id DESC LIMIT 100')
+  const insertData = db.prepare(`INSERT INTO stage_data (thread_id,name,version,value,producer,behavior,behavior_version,digest,
+    source_commit,inputs_digest,attempt,demo,files,created_at)
+    VALUES (?,?,(SELECT coalesce(max(version),0)+1 FROM stage_data WHERE thread_id = ? AND name = ?),?,?,?,?,?,?,?,?,?,?,?)
+    RETURNING version`)
+  const dataColumns = 'thread_id,name,version,value,producer,behavior,behavior_version,digest,source_commit,inputs_digest,attempt,demo,files,created_at'
+  const latestData = db.prepare(`SELECT ${dataColumns} FROM stage_data WHERE thread_id = ? AND name = ? ORDER BY version DESC LIMIT 1`)
+  const versionData = db.prepare(`SELECT ${dataColumns} FROM stage_data WHERE thread_id = ? AND name = ? AND version = ?`)
+  const cachedData = db.prepare(`SELECT ${dataColumns} FROM stage_data WHERE thread_id = ? AND name = ? AND digest = ? AND inputs_digest = ?
+    ORDER BY version DESC LIMIT 1`)
+  const listData = db.prepare(`SELECT ${dataColumns} FROM stage_data WHERE thread_id = ? ORDER BY name, version`)
+  const removeData = db.prepare('DELETE FROM stage_data WHERE thread_id = ?')
+  const removeEvents = db.prepare('DELETE FROM events WHERE thread_id = ?')
+  const removeJobs = db.prepare('DELETE FROM lifecycle_jobs WHERE thread_id = ?')
+  const removeThread = db.prepare('DELETE FROM threads WHERE id = ?')
+  const dataRow = (row) => row && {
+    threadId: row.thread_id, name: row.name, version: row.version, value: JSON.parse(row.value), producer: row.producer,
+    behavior: row.behavior ?? undefined, behaviorVersion: row.behavior_version ?? undefined, digest: row.digest ?? undefined,
+    sourceCommit: row.source_commit ?? undefined, inputsDigest: row.inputs_digest ?? undefined, attempt: row.attempt ?? undefined,
+    demo: row.demo === 1, files: row.files ? JSON.parse(row.files) : [], createdAt: row.created_at,
+  }
   const unpack = (row) => row && JSON.parse(row.document)
   const get = (id) => unpack(select.get(id))
 
@@ -104,6 +142,30 @@ export function openRunStore(path) {
       insertAudit.run(factoryId, JSON.stringify({ time: new Date().toISOString(), type, message, data }))
     },
     audit: (factoryId) => selectAudit.all(factoryId).map((row) => ({ id: row.id, ...unpack(row) })),
+    // Stage data: typed records, append-only, versioned per thread and name.
+    insertData(record) {
+      const { version } = insertData.get(record.threadId, record.name, record.threadId, record.name, record.text, record.producer,
+        record.behavior ?? null, record.behaviorVersion ?? null, record.digest ?? null, record.sourceCommit ?? null,
+        record.inputsDigest ?? null, record.attempt ?? null, record.demo ? 1 : 0,
+        record.files?.length ? JSON.stringify(record.files) : null, new Date().toISOString())
+      return version
+    },
+    data: (threadId, name, version) => dataRow(version === undefined ? latestData.get(threadId, name) : versionData.get(threadId, name, version)),
+    cachedData: (threadId, name, digest, inputsDigest) => dataRow(cachedData.get(threadId, name, digest, inputsDigest)),
+    listData: (threadId) => listData.all(threadId).map(dataRow),
+    deleteThread(id) {
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        removeData.run(id)
+        removeJobs.run(id)
+        removeEvents.run(id)
+        removeThread.run(id)
+        db.exec('COMMIT')
+      } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
+      }
+    },
     close() {
       db.close()
       lease.close()
