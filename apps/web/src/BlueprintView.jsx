@@ -313,7 +313,13 @@ function Fact({ label, children }) {
   return <div className="bp-fact"><dt>{label}</dt><dd>{children}</dd></div>;
 }
 
-function Inspector({ id, node, transitions, dependencies, parallel, editable, onNext, onScope }) {
+// Most specific wins: the stage, then the worker, then the host default. 0 or unset means no limit.
+function timeLimitText(stage, worker, hostDefault) {
+  const minutes = stage.timeoutMinutes ?? worker?.timeoutMinutes ?? hostDefault ?? 0;
+  return minutes > 0 ? `Limit: ${minutes} min` : "No time limit";
+}
+
+function Inspector({ id, node, transitions, dependencies, parallel, editable, hostTimeoutMinutes, onNext, onScope }) {
   const Icon = nodeIcons[node.type];
   const stage = node.stage;
   const gate = node.gate;
@@ -330,6 +336,7 @@ function Inspector({ id, node, transitions, dependencies, parallel, editable, on
         {node.code && <Fact label="Behavior"><code>{stage.behavior.use}</code> · v{stage.behavior.manifest?.version} · runs in code, no model. Saves <code>{stage.behavior.data}</code>.</Fact>}
         {editable && <Fact label="Definition"><a className="bp-next" href={"#/factory?" + new URLSearchParams({ view: "source", stage: stage.id })}>Edit stage <ChevronRight size={14}/></a></Fact>}
         <Fact label="Model">{node.code || node.worker?.model === "auto" ? undefined : node.worker?.model}</Fact>
+        {node.type === "stage" && !node.code && <Fact label="Time limit">{timeLimitText(stage, node.worker, hostTimeoutMinutes)}</Fact>}
         <Fact label="Description">{stage.description}</Fact>
         <Fact label="Inputs">{stage.inputs}</Fact>
         <Fact label="Expected output">{stage.outputs}</Fact>
@@ -383,7 +390,7 @@ function Inspector({ id, node, transitions, dependencies, parallel, editable, on
   </section>;
 }
 
-export default function BlueprintView({ blueprint, threads = [], workers = [], start, editable }) {
+export default function BlueprintView({ blueprint, threads = [], workers = [], hostTimeoutMinutes = null, start, editable }) {
   const [selection, select] = useState(null);
   const [trail, setTrail] = useState([]);
   const [expanded, setExpanded] = useState(true);
@@ -520,7 +527,7 @@ export default function BlueprintView({ blueprint, threads = [], workers = [], s
           <span className="bp-live"><span aria-hidden="true"/>{graph.liveCount} in progress</span>
         </div>
       </div>
-      <Inspector id={inspectorId} node={active} transitions={transitions} dependencies={dependencies} parallel={inspectedGraph.parallel} editable={editable}
+      <Inspector id={inspectorId} node={active} transitions={transitions} dependencies={dependencies} parallel={inspectedGraph.parallel} editable={editable} hostTimeoutMinutes={hostTimeoutMinutes}
         onNext={key => inspect(inspected.id, key)} onScope={id => {
           const parents = [id];
           let parent = active.stage.parentId;

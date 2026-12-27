@@ -723,7 +723,7 @@ function BlueprintPage({ factory, threads, start }) {
   const blueprint = workflows.find(({ id }) => id === selected) || workflows[0];
   return <><div className="page-heading"><div><h1>Blueprint</h1><p>Inspect the workflow and see where each thread is running.</p></div>
     {blueprint && <label className="picker"><Workflow size={16}/><select aria-label="View blueprint" value={blueprint.id} onChange={(event) => select(event.target.value)}>{workflows.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><ChevronDown size={13}/></label>}</div>
-    {blueprint ? <BlueprintView key={blueprint.id} blueprint={blueprint} threads={threads} workers={factory.workers} start={start} editable={factory.editable}/> :
+    {blueprint ? <BlueprintView key={blueprint.id} blueprint={blueprint} threads={threads} workers={factory.workers} hostTimeoutMinutes={factory.workerTimeoutMinutes} start={start} editable={factory.editable}/> :
       <p>Add a workflow in <a href="#/factory">Factory Studio</a> to see its blueprint here.</p>}
   </>;
 }

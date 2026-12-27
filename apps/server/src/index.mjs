@@ -164,6 +164,7 @@ function factorySummary(definition, config, factoryId) {
       (!definition.repositories?.length || definition.repositories.some(({ key }) => config.repositoryBindings?.get(key) === id)))
       .map(([id, path]) => ({ id, name: basename(path) || id })),
     mode: config.model ? 'model' : 'demo',
+    workerTimeoutMinutes: config.workerTimeoutMinutes ?? null,
     authEnabled: Boolean(config.token),
     codingTemplateConfigured: Boolean(config.codingTemplateDir),
     specDriven: definition.blueprints.some((blueprint) => blueprint.specDriven),
