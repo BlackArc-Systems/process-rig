@@ -452,6 +452,20 @@ export function createThreads(config, factories, store) {
         const worker = thread.definition.workers.find(({ id }) => id === stage.worker)
         save(thread, 'stage.entered', stage.name + ' starting', { stageId: stage.id, worker: worker.id })
         let remaining = 6
+        function reserveWrite({ slug, approval }, key) {
+          stageSignal.throwIfAborted()
+          if (thread.writes?.some((write) => write.key === key)) throw new Error('This run already made that exact change')
+          if (approval.type === 'preapproved' && thread.writes?.some((write) => write.tool === slug)) {
+            throw new Error('This run already sent its one preapproved text')
+          }
+          thread = save({ ...thread, writes: [...(thread.writes ?? []), { tool: slug, key }] }, 'connector.write', slug + ' started',
+            { tool: slug, approval: approval.gate ?? approval.type, key: key.slice(0, 12), stageId: stage.id, worker: worker.id })
+        }
+        function releaseWrite({ slug }, key) {
+          if (stageSignal.aborted) return
+          thread = save({ ...thread, writes: thread.writes.filter((write) => write.key !== key) }, 'connector.write_failed', slug + ' was not accepted',
+            { tool: slug, key: key.slice(0, 12), stageId: stage.id, worker: worker.id })
+        }
         async function dispatch(current, request, runSignal, chain) {
           const delegates = thread.definition.dynamicWorkers && chain.length < 3
             ? thread.definition.workers.filter((candidate) => !chain.includes(candidate.id) && candidate.spawnableBy?.includes(current.id))
@@ -466,6 +480,7 @@ export function createThreads(config, factories, store) {
             canRequestInput: chain.length === 1 && !thread.benchmark && (thread.stageInputs?.length ?? 0) < stageInputLimit,
             operatorInputs: thread.stageInputs?.filter(({ stageId }) => stageId === stage.id)
               .map(({ question, reason, response, attachments }) => ({ question, reason, response, attachments })),
+            reserveWrite, releaseWrite,
             delegate: async (args, childSignal) => {
               if (!delegates.includes(args?.worker)) throw new Error('This worker cannot spawn the requested delegate')
               if (remaining <= 0) throw new Error('The task has reached its delegation limit')

@@ -4,6 +4,7 @@ What changed in each release, newest first.
 
 | Release | Headline |
 | --- | --- |
+| [0.5.0](#050) | Read and write access for Composio tools, approvals checked in code, worker automation levels |
 | [0.4.0](#040) | Factory operations views, revision history and restore, blueprint navigation, rewritten guides |
 | [0.3.0](#030) | Ticket and email intake, Factory Studio updates, business workflow templates, shared components |
 | [0.2.0 preview](#020-preview) | Needs input, stage recovery, review and handoffs, starter workers |
@@ -11,6 +12,18 @@ What changed in each release, newest first.
 
 > [!TIP]
 > Updating an existing install? Follow [Upgrade an existing checkout](#upgrade-an-existing-checkout).
+
+## 0.5.0
+
+### Highlights
+
+- **Read and write Composio tools.** A binding can now use `access: write` for Gmail drafts, Google Calendar events, Google Sheets rows, and Twilio texts. Each write binding names its stages and its approval. ProcessRig sends only values that match the approved file, once per thread. [Let a factory write through Composio](operations.md#let-a-factory-write-through-composio)
+- **More read tools.** Google Calendar free time, Google Sheets ranges, and Twilio messages. A read binding can be limited to stages.
+- **Automation levels.** `x-blackarc.automationLevel` sets a worker from 0 (observe) to 4 (bounded autonomy). [Set a worker's automation level](operations.md#set-a-workers-automation-level)
+
+### Upgrade notes
+
+Existing bindings stay read-only. Follow [Upgrade an existing checkout](#upgrade-an-existing-checkout).
 
 ## 0.4.0
 
