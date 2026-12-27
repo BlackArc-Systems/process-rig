@@ -474,8 +474,8 @@ export function createThreads(config, factories, store) {
         if (stage.kind === 'behavior') {
           return executeBehaviorStage({ stage, thread: { ...thread, state: { ...thread.state, history } }, repo, signal: stageSignal,
             config, data: runData, hooks: await hooksFor(worker, stageSignal),
-            connect: (behavior, plan, callSignal) => callConnections({ behavior, plan, httpTools: config.httpTools,
-              network: [thread.definition.governance?.networkPolicy, worker.networkPolicy], signal: callSignal }),
+            connect: (behavior, plan, callSignal, { sent, onResponse } = {}) => callConnections({ behavior, plan, httpTools: config.httpTools,
+              network: [thread.definition.governance?.networkPolicy, worker.networkPolicy], signal: callSignal, sent, onResponse }),
             trace: (type, message, data) => { if (!stageSignal.aborted) save(thread, type, message, data) } })
         }
         let remaining = 6

@@ -10,7 +10,7 @@ import { normalizeRunnerTools } from '../../sandbox/src/runner-tools.mjs';
 import { compileHooks, executionSettings, factoryRepositories } from './semantics.mjs';
 import { sharedFactoryValidationShape } from './shared-prompts.mjs';
 import { checkStackLine, orderStackSkills } from './skill-stack.mjs';
-import { checkBehaviorPrompts, compileBehaviorStage, compileWorkerData, checkDataReferences, checkRouting } from './behaviors.mjs';
+import { checkBehaviorPrompts, compileBehaviorStage, compileWorkerData, checkDataReferences, checkRouting, checkWriteGates } from './behaviors.mjs';
 import { normalizeBehaviorSources } from '../../behaviors/src/resolve.mjs';
 import { createHash } from 'node:crypto';
 import { readFile, readdir, realpath } from 'node:fs/promises';
@@ -371,6 +371,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
   if (blueprint?.['x-blackarc']?.parallel === true) throw new Error('Parallel execution must be inside a nested scope');
   if (blueprint) await compileScope(blueprint);
   checkRouting(stages, checkDataReferences(stages));
+  if (blueprint) checkWriteGates(stages, blueprint.start.to);
   const visitedWorkers = new Set();
   function checkContainment(id, active = new Set()) {
     if (active.has(id)) throw new Error('Blueprint worker containment must be acyclic');

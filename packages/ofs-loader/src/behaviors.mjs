@@ -176,3 +176,26 @@ export function checkDataReferences(stages) {
   }
   return produced;
 }
+
+const targetsOf = (edges) => edges === undefined ? [] : typeof edges === 'string' ? [edges] : edges.map(({ stage }) => stage);
+const unconditional = (gate) => !gate.when && gate['x-blackarc']?.if === undefined;
+
+// Section 1.5: a write behavior (load into the ERP, publish, send) loads only when every way into
+// its stage passes an unconditional human gate, and no rejection can reach it.
+export function checkWriteGates(stages, start) {
+  for (const stage of stages) {
+    if (stage.kind !== 'behavior' || stage.behavior.manifest.effects !== 'write') continue;
+    const fail = (reason) => {
+      throw new Error('Stage ' + stage.id + ': a write behavior must be reached only through an unconditional human gate; ' + reason);
+    };
+    const parent = stages.find(({ id }) => id === stage.parentId);
+    if (targetsOf(parent ? parent.start : start).includes(stage.id)) fail('the start reaches it');
+    for (const source of stages) {
+      if (source.parentId !== stage.parentId) continue;
+      if (source.rejectTo === stage.id) fail(source.id + ' rejects into it');
+      if (!targetsOf(source.to).includes(stage.id)) continue;
+      if (!source.gates?.some(unconditional)) fail(source.id + ' has none');
+      if (!source.rejectTo && Array.isArray(source.to)) fail('a rejection at ' + source.id + ' can still route onward; add x-blackarc.rejectTo');
+    }
+  }
+}

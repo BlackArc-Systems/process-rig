@@ -54,8 +54,10 @@ export async function executeBehaviorStage({ stage, thread, repo, signal, config
   // a retry after the ERP changed runs again instead of reusing stale results.
   let responses, calls = 0
   if (manifest.connections.length && !demo) {
+    const writes = manifest.effects !== 'write' ? null : writeJournal({ stage, thread, data, input, trace })
     const planned = await runBehavior({ behavior: manifest, input, phase: 'plan', image, workspace: repo, signal })
-    ;({ responses, calls } = await connect(manifest, planned.plan, signal))
+    ;({ responses, calls } = await connect(manifest, planned.plan, signal, writes ?? {}))
+    writes?.finish(calls)
   }
   const key = inputsDigest(input, responses)
   const base = { stageId: stage.id, worker: stage.worker, behavior: manifest.id, version: manifest.version, digest: manifest.digest, dataName: name }
@@ -83,6 +85,30 @@ export async function executeBehaviorStage({ stage, thread, repo, signal, config
     { ...base, exitCode, durationMs, cached: false, demo, dataVersion: record.version, files: files.map(({ path }) => path),
       ...(manifest.connections.length && { calls }) })
   return summary(manifest, record)
+}
+
+// Writes run once per thread, behavior digest and input. Each answer is saved as it arrives
+// (data <stage>.<save>.writes), so a stage retry sends only the calls that never went out.
+function writeJournal({ stage, thread, data, input, trace }) {
+  const { manifest, data: name } = stage.behavior
+  const last = thread.state.history.at(-1)
+  if (!last?.decisions?.length || !last.decisions.every(({ approved }) => approved)) {
+    throw new Error(stage.name + ': a write behavior runs only right after an approved gate')
+  }
+  const journal = name + '.writes'
+  const key = inputsDigest(input)
+  const sent = data.cached(thread.id, journal, manifest.digest, key)?.value.responses ?? {}
+  const meta = { producer: 'behavior', behavior: manifest.id, behaviorVersion: manifest.version, digest: manifest.digest, inputsDigest: key }
+  const base = { stageId: stage.id, behavior: manifest.id, dataName: journal }
+  return {
+    sent,
+    onResponse: (_key, _response, responses) => data.save(thread.id, journal, { responses: { ...sent, ...responses } }, meta),
+    finish(calls) {
+      const replayed = Object.keys(sent).length
+      trace('behavior.writes', manifest.id + ' sent ' + calls + ' write' + (calls === 1 ? '' : 's') +
+        (replayed ? ' and reused ' + replayed + ' already sent' : ''), { ...base, calls, replayed: replayed > 0 })
+    },
+  }
 }
 
 async function copyFiles(repo, files = []) {
