@@ -10,6 +10,7 @@ const markerNames = {
   start: "Start",
   end: "End",
   stage: "Worker stage",
+  behavior: "Code stage",
   gate: "Human approval",
   scope: "Nested scope",
 };
@@ -80,8 +81,9 @@ function buildGraph(blueprint, scope, workers, threads) {
     }));
 
     nodes.push({
-      key, type: isScope ? "scope" : "stage", title: stage.name, stage, worker,
-      subtitle: isScope ? [stage.parallel ? "Parallel scope" : "Nested scope", worker?.name || stage.worker].filter(Boolean).join(" · ") : worker?.name || stage.worker,
+      key, type: isScope ? "scope" : "stage", title: stage.name, stage, worker, code: stage.kind === "behavior",
+      subtitle: isScope ? [stage.parallel ? "Parallel scope" : "Nested scope", worker?.name || stage.worker].filter(Boolean).join(" · ")
+        : stage.kind === "behavior" ? stage.behavior?.use : worker?.name || stage.worker,
       threads: [
         ...current.filter(thread => thread.status !== "waiting" || !gates.some(gate => gate.threads.includes(thread))),
         ...(isScope ? scopes.get(stage.id) : []),
@@ -246,6 +248,7 @@ function BlueprintNode({ node, selected, onSelect, position, children }) {
       onClick={onSelect}
     >
       <span className="bp-node-icon"><Icon size={17} aria-hidden="true"/></span>
+      {node.code && <span className="bp-code-badge" title="Runs in code. No model."><Code2 size={11} aria-hidden="true"/>Code</span>}
       <span className="bp-node-text">
         {node.subtitle && <small>{node.subtitle}</small>}
         <strong>{node.title}</strong>
@@ -319,13 +322,14 @@ function Inspector({ id, node, transitions, dependencies, parallel, editable, on
   return <section className="bp-inspector" aria-labelledby={id}>
     <div className="bp-inspector-header">
       <span className={`bp-node-icon bp-inspector-icon bp-${node.type}`}><Icon size={20} aria-hidden="true"/></span>
-      <div><small>{node.type === "scope" && node.stage.parallel ? "Parallel scope" : markerNames[node.type]}</small><h3 id={id}>{node.title}</h3></div>
+      <div><small>{node.type === "scope" && node.stage.parallel ? "Parallel scope" : node.code ? markerNames.behavior : markerNames[node.type]}</small><h3 id={id}>{node.title}</h3></div>
     </div>
     <dl>
       {(node.type === "stage" || node.type === "scope") && <>
         <Fact label="Worker">{node.worker?.name || stage.worker}</Fact>
+        {node.code && <Fact label="Behavior"><code>{stage.behavior.use}</code> · v{stage.behavior.manifest?.version} · runs in code, no model. Saves <code>{stage.behavior.data}</code>.</Fact>}
         {editable && <Fact label="Definition"><a className="bp-next" href={"#/factory?" + new URLSearchParams({ view: "source", stage: stage.id })}>Edit stage <ChevronRight size={14}/></a></Fact>}
-        <Fact label="Model">{node.worker?.model === "auto" ? undefined : node.worker?.model}</Fact>
+        <Fact label="Model">{node.code || node.worker?.model === "auto" ? undefined : node.worker?.model}</Fact>
         <Fact label="Description">{stage.description}</Fact>
         <Fact label="Inputs">{stage.inputs}</Fact>
         <Fact label="Expected output">{stage.outputs}</Fact>

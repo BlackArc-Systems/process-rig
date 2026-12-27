@@ -96,3 +96,13 @@ test('an image that is not approved is never used', async (t) => {
   const waiting = await waitFor('/threads/' + started.id, 'waiting')
   assert.equal(waiting.data[0].demo, true)
 })
+
+test('the behavior.finished event carries a short copy of the input for the trace view', async (t) => {
+  const { request, waitFor } = await start(t)
+  const started = await request('/threads', { title: 'Double it', prompt: 'Double 21.' })
+  const waiting = await waitFor('/threads/' + started.id, 'waiting')
+  const finished = waiting.events.find(({ type }) => type === 'behavior.finished')
+  assert.equal(finished.data.input, '{"value":21}')
+  assert.equal(finished.data.dataName, 'compute.result')
+  assert.equal(finished.data.dataVersion, 1)
+})

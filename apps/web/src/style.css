@@ -328,6 +328,17 @@ kbd { font-size: 10px; line-height: 1.2; padding: 3px 5px; border: 1px solid var
 .trace small { display: block; font-size: 11px; }
 .trace p,.trace details { margin-left: 38px; }
 .trace-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: var(--wash); color: var(--accent); }
+.trace li > div.trace-behavior { display: block; margin-left: 38px; }
+.trace-behavior p, .trace-behavior details { margin-left: 0; }
+.trace-behavior p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; font-size: 12px; }
+.trace-behavior pre { margin: 6px 0 0; max-height: 320px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-badge { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 999px; font: 600 10px/1.4 var(--mono); color: #1c3a5c; background: #d9e8f7; border: 1px solid #9fbfdf; }
+.code-icon { display: grid; place-items: center; color: #1c3a5c; background: #d9e8f7; }
+.stage-data { list-style: none; margin: 0; padding: 0; }
+.stage-data li { padding: 8px 11px; border-top: 1px solid var(--line); font-size: 12px; }
+.stage-data summary { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.stage-data summary small { margin-left: auto; color: var(--muted); font-size: 11px; }
+.stage-data pre { max-width: 100%; max-height: 260px; overflow: auto; margin: 8px 0 0; padding: 10px; border-radius: 7px; background: #20271d; color: #eef4e7; font-size: 11px; }
 .trace-icon.error { margin: 0; background: var(--red-surface); color: var(--red); }
 
 dialog { color: var(--text); padding: 0; border: 1px solid var(--strong); border-radius: 13px; width: min(650px,calc(100% - 26px)); background: var(--surface); box-shadow: 0 25px 70px var(--shadow); max-height: 87dvh; }

@@ -466,9 +466,16 @@ function Inspector({ factory, thread, blueprint, open }) {
     <section className="panel configuration"><div className="section-heading"><h2>Workflow</h2><a className="quiet-button" href="#/blueprint" aria-label="Open blueprint"><ArrowUpRight size={15}/></a></div>
       <ol className="inspection-stages">{blueprint?.stages.map((stage) => {
         const state = thread.stageId === stage.id ? thread.status : thread.outputs.some((item) => item.stageId === stage.id) ? "completed" : null;
-        return <li key={stage.id}><WorkerIcon id={stage.worker} size={15}/><span><strong>{stage.name}</strong><small>{factory.workers.find((worker) => worker.id === stage.worker)?.name || stage.worker}</small></span>{state === "completed" ? <Check size={15}/> : state && <Status status={state}/>}</li>;
+        return <li key={stage.id}>{stage.kind === "behavior" ? <span className="worker-icon code-icon" title="Runs in code. No model."><Code2 size={15}/></span> : <WorkerIcon id={stage.worker} size={15}/>}<span><strong>{stage.name}</strong><small>{stage.kind === "behavior" ? "Code · " + stage.behavior?.use : factory.workers.find((worker) => worker.id === stage.worker)?.name || stage.worker}</small></span>{state === "completed" ? <Check size={15}/> : state && <Status status={state}/>}</li>;
       })}</ol>
     </section>
+    {thread.data?.length > 0 && <section className="panel configuration"><div className="section-heading"><h2>Stage data</h2><Code2 size={16}/></div>
+      <ol className="stage-data">{thread.data.map((record) => <li key={record.name + ":" + record.version}>
+        <details><summary><code>{record.name}</code> <span>v{record.version}</span>
+          <small>{record.producer === "behavior" ? "code" : "worker"}{record.demo ? " · demo" : ""}</small></summary>
+          <pre>{JSON.stringify(record.value, null, 2)}</pre></details>
+      </li>)}</ol>
+    </section>}
     {(thread.review || priorReviews.length > 0 || thread.hasSpec || thread.artifact?.changed || thread.artifact?.files?.length > 0) && <section className="panel configuration"><div className="section-heading"><h2>Artifacts</h2><Files size={16}/></div>
       {thread.review && <button className="artifact-link" onClick={() => open("review", thread.review.id)}><Files size={16}/>Review history · v{thread.review.revision} <ChevronRight size={15}/></button>}
       {priorReviews.map(item => <button className="artifact-link" key={item.id} onClick={() => open("review", item.id)}><Files size={16}/>
@@ -487,13 +494,34 @@ function Inspector({ factory, thread, blueprint, open }) {
   </aside>;
 }
 
-function Trace({ events }) {
+function JsonBlock({ label, value }) {
+  if (value === undefined) return null;
+  const text = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+  return <details><summary>{label}</summary><pre>{text}</pre></details>;
+}
+
+function BehaviorRow({ event, data }) {
+  const record = data.find(({ name, version }) => name === event.data.dataName && version === event.data.dataVersion);
+  let input = event.data.input;
+  try { input = JSON.stringify(JSON.parse(input), null, 2); } catch { /* a cut copy stays as text */ }
+  return <div className="trace-behavior">
+    <p><span className="code-badge"><Code2 size={11}/>Code</span> {event.data.behavior}@{event.data.version}
+      {event.data.cached && " · reused saved result"}{event.data.demo && " · demo fixture"}
+      {event.data.calls != null && " · " + event.data.calls + " host call" + (event.data.calls === 1 ? "" : "s")}
+      {" · digest "}<code>{event.data.digest?.slice(0, 9)}</code></p>
+    <JsonBlock label="Input" value={input}/>
+    <JsonBlock label={"Output · " + event.data.dataName + " v" + event.data.dataVersion} value={record?.value}/>
+  </div>;
+}
+
+function Trace({ events, data = [] }) {
   const [filter, setFilter] = useState("all");
   const categories = [
     ["all", "All events", () => true],
     ["tools", "Tools", (event) => event.type.startsWith("tool")],
     ["checks", "Verification", (event) => event.data?.name === "verify"],
     ["models", "Model & routing", (event) => /^(model|routing)\./.test(event.type)],
+    ["behaviors", "Code", (event) => event.type.startsWith("behavior.")],
     ["review", "Review", (event) => /^(review|gate)\./.test(event.type)],
     ["hooks", "Hooks", (event) => event.type.startsWith("hook.")],
   ];
@@ -506,14 +534,15 @@ function Trace({ events }) {
     </div>
     {!items.length && <p className="trace-empty" role="status">No matching events in this run.</p>}
     <ol className="trace">{items.map((event) => <li key={event.id}>
-    <div><span className={"trace-icon " + (event.data?.ok === false ? "error" : "")}>{event.type.startsWith("tool") ? <Terminal size={15}/> : (event.type.startsWith("model") || event.type.startsWith("routing")) ? <Sparkles size={15}/> : <Activity size={15}/>}</span>
+    <div><span className={"trace-icon " + (event.data?.ok === false ? "error" : "")}>{event.type.startsWith("behavior.") ? <Code2 size={15}/> : event.type.startsWith("tool") ? <Terminal size={15}/> : (event.type.startsWith("model") || event.type.startsWith("routing")) ? <Sparkles size={15}/> : <Activity size={15}/>}</span>
       <div><strong>{event.message}</strong><small>{event.stageId || "Thread"} · {date(event.time)}{event.data?.durationMs != null && " · " + event.data.durationMs + " ms"}{event.data?.provider && " · " + event.data.provider}{event.data?.model && " · " + event.data.model}</small></div></div>
     {event.data?.note && <p>{event.data.note}</p>}
     {event.type === "hook.dispatched" && <p><a href={href(event.data.childId)}>Open triggered run</a></p>}
     {event.type === "hook.dispatch_failed" && <p>{event.data.reason}</p>}
     {event.type === "routing.finished" && event.data?.ok && <p>{event.data.selected === null ? "No matching condition" :
       event.data.condition || "Matched option " + (event.data.selected + 1)}{event.data.simulated && " · Demo"}</p>}
-    {event.data?.exitCode != null && <details><summary>Exit code {event.data.exitCode}</summary><pre>{[event.data.command, event.data.stdout, event.data.stderr].filter(Boolean).join("\n\n")}</pre></details>}
+    {event.type === "behavior.finished" && <BehaviorRow event={event} data={data}/>}
+    {event.data?.exitCode != null && event.type !== "behavior.finished" && <details><summary>Exit code {event.data.exitCode}</summary><pre>{[event.data.command, event.data.stdout, event.data.stderr].filter(Boolean).join("\n\n")}</pre></details>}
     </li>)}</ol>
   </div>;
 }
@@ -629,7 +658,7 @@ function ThreadDetail({ thread, factory, busy, act, open }) {
           <button key={label} aria-pressed={tab === label} onClick={() => setTab(label)}>{label}{label === "Trace" && <small>{thread.events.length}</small>}</button>)}</div>
           {!thread.conversational && <StageRail blueprint={blueprint} thread={thread}/>}
         </div>
-        {tab === "Trace" ? <Trace events={thread.events}/> : <div className="messages">
+        {tab === "Trace" ? <Trace events={thread.events} data={thread.data}/> : <div className="messages">
           <Message name="You" time={thread.createdAt}><div className="user-text">{thread.prompt}</div>
             {thread.intake?.kind === "jira" && <p><a href={thread.intake.url} target="_blank" rel="noreferrer">Open Jira issue {thread.intake.key}<ArrowUpRight size={13}/></a></p>}
             {thread.attachments?.length > 0 && <div className="attachment-chips">{thread.attachments.map(({ name }) => <span key={name}><Paperclip size={13}/>{name}</span>)}</div>}

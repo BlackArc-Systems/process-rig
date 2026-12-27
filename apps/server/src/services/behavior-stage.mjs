@@ -60,7 +60,10 @@ export async function executeBehaviorStage({ stage, thread, repo, signal, config
     writes?.finish(calls)
   }
   const key = inputsDigest(input, responses)
-  const base = { stageId: stage.id, worker: stage.worker, behavior: manifest.id, version: manifest.version, digest: manifest.digest, dataName: name }
+  // A short copy of the input for the trace view. The full input is reproducible from its digest's sources.
+  const shown = JSON.stringify(input)
+  const base = { stageId: stage.id, worker: stage.worker, behavior: manifest.id, version: manifest.version, digest: manifest.digest, dataName: name,
+    input: shown.length > 4000 ? shown.slice(0, 4000) + '…' : shown }
   const cached = data.cached(thread.id, name, manifest.digest, key)
   if (cached && cached.demo === demo) {
     await copyFiles(repo, cached.files)
