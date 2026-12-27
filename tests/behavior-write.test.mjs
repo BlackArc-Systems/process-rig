@@ -93,6 +93,8 @@ ${gated}      x-blackarc: { rejectTo: load }
 async function startTarget() {
   const calls = []
   const server = createServer(async (request, response) => {
+    // Ports are reused across parallel test files; a stray request from another test is not a write.
+    if (request.method !== 'POST' || request.url !== '/load') return response.writeHead(404).end()
     const chunks = []
     for await (const chunk of request) chunks.push(chunk)
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
