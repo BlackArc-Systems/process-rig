@@ -11,7 +11,8 @@ export async function chat({ profile, model, messages, tools, signal, send }) {
   })
   const { choices, usage } = await send({
     url: profile.baseUrl + '/chat/completions', headers: authorization(profile), signal, provider: profile.id,
-    body: { model, messages: requestMessages, ...(tools.length && { tools }), [profile.tokenField]: profile.maxOutputTokens },
+    body: { model, messages: requestMessages, ...(tools.length && { tools }), [profile.tokenField]: profile.maxOutputTokens,
+      ...(profile.thinking !== undefined && { chat_template_kwargs: { enable_thinking: profile.thinking } }) },
   })
   const choice = choices?.[0]
   if (choice?.finish_reason === 'length') throw new Error('Model output reached its token limit')

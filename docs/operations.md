@@ -120,6 +120,7 @@ For gateways such as OpenRouter, LiteLLM, or Groq, use `openai` with the gateway
 | `defaultModel` | Optional |
 | `maxOutputTokens` | Optional |
 | `tokenField` | Chat Completions profiles can set this to `max_tokens` or `max_completion_tokens` for endpoint compatibility. |
+| `thinking` | Optional. `true` or `false` for Chat Completions profiles on a server such as vLLM. It sends `chat_template_kwargs.enable_thinking`. Leave it out for endpoints that do not accept that field. |
 
 ### Assign models to workers
 

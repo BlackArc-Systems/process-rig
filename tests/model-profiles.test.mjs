@@ -8,6 +8,7 @@ import { test } from 'node:test'
 import { startServer } from '../apps/server/src/index.mjs'
 import { readConfig } from '../apps/server/src/config.mjs'
 import { readModels, resolveModel, pinModel } from '../packages/model-providers/src/config.mjs'
+import { requestModel } from '../packages/model-providers/src/index.mjs'
 import { responses } from '../packages/model-providers/src/openai.mjs'
 
 test('profile APIs discover safe catalog entries and assign a native provider to an editable worker', async (t) => {
@@ -131,4 +132,27 @@ test('Responses uses stateless tool continuation and keeps provider metadata out
   assert.equal(received[1].body.store, false)
   assert.equal(received[1].body.input[1].encrypted_content, 'opaque-fixture')
   assert.deepEqual(received[1].body.input.at(-1), { type: 'function_call_output', call_id: 'call-one', output: 'example.txt' })
+})
+
+test('a profile can turn model thinking off, and other profiles send nothing new', async (t) => {
+  const bodies = []
+  const provider = createServer(async (request, response) => {
+    const chunks = []
+    for await (const chunk of request) chunks.push(chunk)
+    bodies.push(JSON.parse(Buffer.concat(chunks)))
+    response.setHeader('Content-Type', 'application/json')
+    response.end(JSON.stringify({ choices: [{ message: { content: 'Done.' } }] }))
+  })
+  t.after(() => new Promise((done) => provider.close(done)))
+  await new Promise((done) => provider.listen(0, '127.0.0.1', done))
+  const local = { type: 'openai', baseUrl: 'http://127.0.0.1:' + provider.address().port + '/v1', defaultModel: 'nemotron' }
+  const config = readModels({ BSF_PROVIDERS: JSON.stringify({ local, fast: { ...local, thinking: false } }) })
+  for (const id of ['local', 'fast']) {
+    const selected = resolveModel(config, { id: 'writer', name: 'writer', provider: id, model: 'auto' })
+    await requestModel(selected, [{ role: 'user', content: 'Hi' }], [], AbortSignal.timeout(5_000))
+  }
+  assert.equal('chat_template_kwargs' in bodies[0], false)
+  assert.deepEqual(bodies[1].chat_template_kwargs, { enable_thinking: false })
+  assert.throws(() => readModels({ BSF_PROVIDERS: JSON.stringify({ local: { ...local, thinking: 'off' } }) }), /Invalid thinking/)
+  assert.throws(() => readModels({ BSF_PROVIDERS: JSON.stringify({ claude: { type: 'anthropic', thinking: false } }) }), /Invalid thinking/)
 })

@@ -63,6 +63,9 @@ export function readModels(env) {
     if (input.tokenField !== undefined && (input.type !== 'openai' || !['max_tokens', 'max_completion_tokens'].includes(input.tokenField))) {
       throw new Error('Invalid tokenField for model provider ' + id)
     }
+    if (input.thinking !== undefined && (input.type !== 'openai' || typeof input.thinking !== 'boolean')) {
+      throw new Error('Invalid thinking setting for model provider ' + id)
+    }
     const tokenField = input.tokenField ?? (baseUrl === types.openai.baseUrl ? 'max_completion_tokens' : 'max_tokens')
     const apiKey = keyEnv && env[keyEnv]
     if (apiKey && [...models, input.defaultModel].some((model) => model?.includes(apiKey))) {
@@ -71,7 +74,7 @@ export function readModels(env) {
     profiles.set(id, {
       id, type: input.type, label: input.label?.trim() ?? id, baseUrl, apiKey,
       configured: !keyEnv || Boolean(env[keyEnv]), models: [...new Set([...(input.defaultModel ? [input.defaultModel] : []), ...models])],
-      defaultModel: input.defaultModel, maxOutputTokens, tokenField,
+      defaultModel: input.defaultModel, maxOutputTokens, tokenField, thinking: input.thinking,
     })
   }
   if (env.BSF_MODEL_BASE_URL) {
