@@ -1,0 +1,4 @@
+{"reference": "LV-2209", "outcome": "gate", "currency": "USD",
+ "lines": [{"sku": "CAB-1M", "quantity": 120, "unitPriceMinor": 1467, "extensionMinor": 176040},
+           {"sku": "PATCH-2M", "quantity": 100, "unitPriceMinor": 600, "extensionMinor": 60000}],
+ "totalMinor": 236040, "costFigures": [1100, 450, 132000, 45000]}

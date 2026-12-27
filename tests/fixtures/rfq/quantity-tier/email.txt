@@ -1,0 +1,13 @@
+From: Priya Shah <pshah@lakeview-schools.example>
+Subject: Quote request LV-2209
+
+Hello,
+
+Reference LV-2209. We need a price for the new lab build-out:
+
+  CAB-1M   qty 120
+  PATCH-2M qty 100
+
+USD, shipping to Chicago. Thank you.
+
+Priya Shah, Lakeview Schools IT

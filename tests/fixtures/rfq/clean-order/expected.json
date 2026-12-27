@@ -1,0 +1,4 @@
+{"reference": "NW-4471", "outcome": "gate", "currency": "USD",
+ "lines": [{"sku": "CAB-1M", "quantity": 24, "unitPriceMinor": 1600, "extensionMinor": 38400},
+           {"sku": "SW-8P", "quantity": 2, "unitPriceMinor": 11999, "extensionMinor": 23998}],
+ "totalMinor": 62398, "costFigures": [1200, 8999, 28800, 17998]}

@@ -1,0 +1,9 @@
+From: Ana Lopez <ana.lopez@cedarclinic.example>
+Subject: Pricing needed - CC-3302
+
+Hello, our reference is CC-3302. We would like a quote for:
+1) XYZ-999 rack shelf x 5
+2) PATCH-2M patch cable x 20
+Currency USD. Ship to Chicago.
+
+Regards, Ana Lopez

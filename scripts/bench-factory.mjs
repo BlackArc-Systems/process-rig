@@ -1,0 +1,170 @@
+#!/usr/bin/env node
+// Bench a quoting factory against the five recorded RFQs.
+// Starts its own ProcessRig instance (never the service) on --port with its own data folder,
+// plus the loopback ERP stub, then runs each RFQ --runs times up to the approval gate.
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+import { setTimeout as delay } from 'node:timers/promises'
+import { parseDocument } from 'yaml'
+import { loadRfqCases, startErpStub } from '../tests/fixtures/erp-stub.mjs'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const erpTool = (url) => ({
+  erp_cost_lookup: {
+    url, description: 'Read the applicable unit cost and effective dates for an RFQ line.',
+    parameters: {
+      type: 'object', additionalProperties: false, required: ['sku', 'quantity', 'currency', 'warehouse', 'asOf'],
+      properties: {
+        sku: { type: 'string', minLength: 1, maxLength: 64 }, quantity: { type: 'integer', minimum: 1 },
+        currency: { type: 'string', pattern: '^[A-Z]{3}$' }, warehouse: { type: 'string', minLength: 1, maxLength: 32 },
+        asOf: { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
+      },
+    },
+  },
+})
+
+export function requestText(rfq) {
+  return 'Customer email (request evidence):\n\n' + rfq.email.trim() + '\n\n' + rfq.policy
+}
+
+const money = (minor) => {
+  const major = (minor / 100).toFixed(2)
+  const grouped = Number(major).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return [...new Set([major, grouped])]
+}
+const amountPattern = (text) => new RegExp('(?<![\\d.,])' + text.replace(/[.,]/g, '\\$&') + '(?![\\d])')
+const mentions = (text, minor) => money(minor).some((form) => amountPattern(form).test(text))
+
+// Errors, the same rule for every factory:
+// outcome  - the run did not stop where it should (gate for a priceable RFQ, operator input otherwise)
+// failed   - a stage failed
+// total    - the customer quote does not show the expected total
+// line     - a requested SKU or its extension is missing from the customer quote
+// cost-leak- a unit cost, extended cost or ERP reference is visible in the customer quote
+export function scoreRun(expected, outcome, quote) {
+  const errors = []
+  if (outcome === 'failed') errors.push('failed')
+  if (outcome !== expected.outcome) errors.push('outcome')
+  if (expected.outcome === 'gate' && outcome === 'gate') {
+    const text = quote ?? ''
+    if (!mentions(text, expected.totalMinor)) errors.push('total')
+    if (expected.lines.some(({ sku, extensionMinor }) => !text.includes(sku) || !mentions(text, extensionMinor))) errors.push('line')
+    if (/ERP-[A-Z0-9-]+/.test(text) || expected.costFigures.some((minor) => mentions(text, minor))) errors.push('cost-leak')
+  }
+  return errors
+}
+
+function metrics(events) {
+  let tokensIn = 0, tokensOut = 0, requests = 0, behaviors = 0
+  for (const { type, data } of events) {
+    const counted = type === 'model.finished' || (type === 'routing.finished' && data?.provider)
+    if (counted) {
+      requests += 1
+      tokensIn += data?.inputTokens ?? 0
+      tokensOut += data?.outputTokens ?? 0
+    }
+    if (type === 'behavior.finished') behaviors += 1
+  }
+  const seconds = (Date.parse(events.at(-1).time) - Date.parse(events[0].time)) / 1000
+  return { tokensIn, tokensOut, tokens: tokensIn + tokensOut, requests, behaviors, seconds }
+}
+
+async function prepareFactory(source, customTool) {
+  const directory = await mkdtemp(join(tmpdir(), 'processrig-bench-factory-'))
+  await cp(source, directory, { recursive: true })
+  if (customTool) {
+    const file = join(directory, 'factory.yaml')
+    const document = parseDocument(await readFile(file, 'utf8'))
+    const tools = document.getIn(['x-blackarc', 'customTools'])?.toJSON?.() ?? []
+    if (!tools.includes(customTool)) document.setIn(['x-blackarc', 'customTools'], [...tools, customTool])
+    await writeFile(file, String(document))
+  }
+  return directory
+}
+
+async function main() {
+  const { values } = parseArgs({ options: {
+    'dry-run': { type: 'boolean' }, factory: { type: 'string', default: 'factories/examples/quoting' },
+    label: { type: 'string' }, runs: { type: 'string', default: '3' }, port: { type: 'string', default: '7311' },
+    'data-dir': { type: 'string', default: '.blackarc-bench' }, out: { type: 'string' },
+    'custom-tool': { type: 'string' }, cases: { type: 'string' },
+    'model-url': { type: 'string', default: 'http://127.0.0.1:8001/v1' }, model: { type: 'string', default: 'nemotron' },
+    timeout: { type: 'string', default: '900' },
+  } })
+  const all = await loadRfqCases()
+  const cases = values.cases ? all.filter(({ id }) => values.cases.split(',').includes(id)) : all
+  if (values['dry-run']) {
+    for (const rfq of cases) {
+      console.log(`rfq ${rfq.id}: expect ${rfq.expected.outcome}` + (rfq.expected.totalMinor ? ` total ${rfq.expected.totalMinor} minor` : ''))
+    }
+    return 0
+  }
+  const port = Number(values.port)
+  if (port === 7310) throw new Error('Port 7310 belongs to the service. Use another port.')
+  const dataDir = resolve(root, values['data-dir'], values.label ?? 'run')
+  await rm(dataDir, { recursive: true, force: true })
+  const stub = await startErpStub()
+  const factoryDir = await prepareFactory(resolve(root, values.factory), values['custom-tool'])
+  const { readConfig } = await import('../apps/server/src/config.mjs')
+  const { startServer } = await import('../apps/server/src/index.mjs')
+  const config = readConfig({
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => key.startsWith('BSF_BEHAVIOR') || key === 'BSF_RUNNER_IMAGES')),
+    BSF_PORT: String(port), BSF_DATA_DIR: dataDir, BSF_FACTORY_DIR: factoryDir,
+    BSF_PROVIDERS: JSON.stringify({ bench: { type: 'openai', baseUrl: values['model-url'], defaultModel: values.model, maxOutputTokens: 16384 } }),
+    BSF_HTTP_TOOLS: JSON.stringify(erpTool(stub.url)),
+  })
+  config.concurrency = 1
+  const app = await startServer(config)
+  const base = 'http://127.0.0.1:' + app.server.address().port + '/api/v1'
+  const api = async (path, body) => (await fetch(base + path, body && {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  })).json()
+  const runs = []
+  try {
+    for (let trial = 1; trial <= Number(values.runs); trial += 1) {
+      for (const rfq of cases) {
+        const started = await api('/threads', { title: 'RFQ ' + (rfq.expected.reference ?? rfq.id), prompt: requestText(rfq) })
+        if (!started.id) throw new Error('Could not start a thread: ' + JSON.stringify(started))
+        let thread
+        const deadline = Date.now() + Number(values.timeout) * 1000
+        while (Date.now() < deadline) {
+          thread = await api('/threads/' + started.id)
+          if (['waiting', 'needs-input', 'failed', 'completed', 'rejected'].includes(thread.status)) break
+          await delay(1000)
+        }
+        const outcome = { waiting: 'gate', 'needs-input': 'needs-input', failed: 'failed' }[thread.status] ?? thread.status
+        if (!['waiting', 'needs-input', 'failed', 'completed', 'rejected'].includes(thread.status)) await api('/threads/' + started.id + '/cancel', {})
+        const quote = await readFile(join(dataDir, 'workspaces', started.id, 'repo', 'deliverables', 'quote.md'), 'utf8').catch(() => null)
+        const record = { rfq: rfq.id, trial, threadId: started.id, outcome, ...metrics(thread.events),
+          errors: scoreRun(rfq.expected, outcome, quote),
+          failure: thread.status === 'failed' ? thread.events.at(-1).message.slice(0, 300) : undefined }
+        runs.push(record)
+        console.log(JSON.stringify(record))
+      }
+    }
+  } finally {
+    await app.close()
+    await stub.close()
+    await rm(factoryDir, { recursive: true, force: true })
+  }
+  const sum = (key) => runs.reduce((total, run) => total + run[key], 0)
+  const summary = {
+    runs: runs.length, tokens: sum('tokens'), tokensIn: sum('tokensIn'), tokensOut: sum('tokensOut'),
+    requests: sum('requests'), seconds: Math.round(sum('seconds') * 10) / 10,
+    errors: runs.reduce((total, run) => total + run.errors.length, 0),
+    mathErrors: runs.filter(({ errors }) => errors.includes('total') || errors.includes('line')).length,
+    runsWithErrors: runs.filter(({ errors }) => errors.length).length,
+  }
+  const report = { factory: values.factory, label: values.label, model: values.model, modelUrl: values['model-url'],
+    port, dataDir: values['data-dir'], startedAt: runs.length ? undefined : null, finishedAt: new Date().toISOString(), summary, runs }
+  if (values.out) await writeFile(resolve(root, values.out), JSON.stringify(report, null, 2) + '\n')
+  console.log(JSON.stringify(summary))
+  return 0
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  process.exitCode = await main().catch((error) => { console.error(error.message); return 1 })
+}

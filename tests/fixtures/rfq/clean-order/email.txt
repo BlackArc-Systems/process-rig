@@ -1,0 +1,15 @@
+From: Dana Reyes <dana.reyes@northwind-fit.example>
+Subject: RFQ NW-4471 network cabling
+
+Hi team,
+
+Please quote the following for our Chicago office refresh, reference NW-4471:
+
+- CAB-1M patch cable, 1 m: 24 units
+- SW-8P 8-port switch: 2 units
+
+Delivery to our Chicago site. Prices in USD please.
+
+Thanks,
+Dana Reyes
+Northwind Fitness

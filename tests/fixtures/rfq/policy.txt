@@ -1,0 +1,1 @@
+Pricing policy from the operator: target gross margin 25% on every line. Unit price = unit cost / (1 - 0.25), rounded half up to the nearest cent. Quote currency USD. Fulfillment warehouse CHI-01. Cost date 2026-12-26. No taxes or freight in this quote.

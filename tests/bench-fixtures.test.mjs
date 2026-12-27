@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+import { test } from 'node:test'
+import { loadRfqCases, startErpStub } from './fixtures/erp-stub.mjs'
+
+const run = promisify(execFile)
+const bench = fileURLToPath(new URL('../scripts/bench-factory.mjs', import.meta.url))
+
+test('the ERP stub answers the quoting README example from the fixture cost table', async (t) => {
+  const stub = await startErpStub()
+  t.after(() => stub.close())
+  const response = await fetch(stub.url, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sku: 'CAB-1M', quantity: 24, currency: 'USD', warehouse: 'CHI-01', asOf: '2026-12-26' }),
+  })
+  const body = await response.json()
+  assert.equal(body.status, 'found')
+  assert.equal(body.unitCostMinor, 1200)
+  assert.equal(body.costReference, 'ERP-CAB-1M-CHI-202612')
+  assert.equal(stub.calls.length, 1)
+})
+
+test('the ERP stub applies quantity tiers and reports stale and missing costs', async (t) => {
+  const stub = await startErpStub()
+  t.after(() => stub.close())
+  const ask = async (sku, quantity) => (await fetch(stub.url, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sku, quantity, currency: 'USD', warehouse: 'CHI-01', asOf: '2026-12-26' }),
+  })).json()
+  assert.equal((await ask('CAB-1M', 120)).unitCostMinor, 1100)
+  assert.equal((await ask('SW-24P', 3)).status, 'stale')
+  assert.equal((await ask('XYZ-999', 5)).status, 'not_found')
+})
+
+test('five recorded RFQs carry expected outcomes and totals in minor units', async () => {
+  const cases = await loadRfqCases()
+  assert.equal(cases.length, 5)
+  for (const rfq of cases) {
+    assert.ok(rfq.email.trim(), rfq.id + ' has email text')
+    assert.ok(['gate', 'needs-input'].includes(rfq.expected.outcome), rfq.id)
+    if (rfq.expected.outcome === 'gate') assert.ok(Number.isInteger(rfq.expected.totalMinor), rfq.id)
+  }
+})
+
+test('the bench script lists the five RFQs in a dry run', async () => {
+  const { stdout } = await run(process.execPath, [bench, '--dry-run'])
+  const listed = stdout.trim().split('\n').filter((line) => line.startsWith('rfq '))
+  assert.equal(listed.length, 5)
+})
