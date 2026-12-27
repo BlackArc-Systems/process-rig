@@ -87,6 +87,8 @@ test('gate approval covers only the exact values of one approved file', () => {
   for (const args of [
     { to_number: '+15554445555', body }, { to_number: '+1555222333', body },
     { to_number: '+15552223333', body: 'Hi Luis. Come see the shop.\nBring a friend.' },
+    { to_number: '+15552223333', body: 'Hi Luis. Come see the shop.' }, { to_number: '+15552223333' },
+    { to_number: '+15552223333', body: '' }, { to_number: '+15552223333', body: '# Text' }, { to_number: '+15552223333', body: '+15552223333' },
   ]) assert.throws(() => check(args), /one approved file/)
 })
 

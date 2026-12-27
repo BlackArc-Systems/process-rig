@@ -519,7 +519,7 @@ x-blackarc:
 | Setting | Meaning |
 | --- | --- |
 | `stages` | Required. The worker stages that are offered the tool. Bind the same tool again for other stages if they need a different approval. |
-| `approval: {gate: <id>}` | The latest decision at that gate must be an approval. Every value the worker sends must match a value in one approved `deliverables/` file. |
+| `approval: {gate: <id>}` | The latest decision at that gate must be an approval. Every field must match one approved `deliverables/` file. |
 | `approval: {preapproved: {field, replyTo, texts}}` | For replies to an event. `replyTo` must equal the sender in the event's `contextPath`, the `field` text must be one of `texts`, and a run sends one. An opt-out word such as STOP blocks the reply. |
 | `approval: none` | Allowed only for tools that stay inside the business, such as a sheet row. |
 | `fields` | The arguments a worker can fill. All others are hidden and refused. |
@@ -531,7 +531,7 @@ x-blackarc:
 | `GOOGLESHEETS_SPREADSHEETS_VALUES_APPEND`, `GOOGLESHEETS_UPSERT_ROWS` | No |
 | `GOOGLECALENDAR_CREATE_EVENT`, `TWILIO_SEND_SMS` | Yes. These always need a gate or preapproved texts. |
 
-ProcessRig reads approved values from a file as `label: value` lines, whole lines, and whole fenced blocks. Put one action in each file, so a recipient cannot be paired with another file's text. An operator edit at the gate becomes the approved version.
+The worker must send every argument in `fields`. ProcessRig accepts a value when the approved file has it as a `field: value` line, such as `to_number: +15552223333`, or as a whole fenced block. Part of a block is refused. Items in a list can also match whole lines. Put one action in each file, so a recipient cannot be paired with another file's text. An operator edit at the gate becomes the approved version.
 
 If a polled text from a number is an opt-out word such as STOP, ProcessRig refuses every later `TWILIO_SEND_SMS` to that number from the same factory, including text that was already approved. It does not read START as consent, so an operator must text that person by hand. Opt-outs worded another way, such as a full sentence, are not detected. Keep the provider's own STOP handling on.
 

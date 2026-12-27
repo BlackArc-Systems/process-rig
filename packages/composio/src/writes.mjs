@@ -60,17 +60,27 @@ export function normalizeWriteBinding(binding) {
 }
 
 // Each approved file is one unit, so a recipient cannot be paired with another file's text.
+// A fenced block counts only as a whole, so approved text cannot be cut short.
 function approvedValues(text) {
-  const source = normalized(text)
-  const values = new Set()
-  for (const [, , block] of source.matchAll(/^(`{3,}|~{3,})[^\n]*\n([\s\S]*?)\n\1[ \t]*$/gm)) values.add(normalized(block))
-  for (const line of source.split('\n')) {
+  const blocks = new Set()
+  const lines = new Set()
+  const labels = new Set()
+  const outside = normalized(text).replace(/^(`{3,}|~{3,})[^\n]*\n([\s\S]*?)\n\1[ \t]*$/gm, (_, fence, block) => {
+    blocks.add(normalized(block))
+    return ''
+  })
+  for (const line of outside.split('\n')) {
     const item = line.trim().replace(/^[-*] +/, '')
-    values.add(item)
-    const labeled = /^[\w ./()-]{1,60}: +(.+)$/.exec(item.replace(/\*\*/g, ''))
-    if (labeled) values.add(labeled[1].trim())
+    lines.add(item)
+    const labeled = /^([\w ./()-]{1,60}): +(.+)$/.exec(item.replace(/\*\*/g, ''))
+    if (labeled) {
+      lines.add(labeled[2].trim())
+      labels.add(labeled[1].trim() + '\0' + labeled[2].trim())
+    }
   }
-  return values
+  return (field, value) => typeof value === 'object'
+    ? leaves(value).every((leaf) => blocks.has(leaf) || lines.has(leaf))
+    : blocks.has(normalized(value)) || labels.has(field + '\0' + normalized(value))
 }
 
 function leaves(value) {
@@ -91,16 +101,16 @@ function eventSender(event) {
 }
 
 /** Returns a check for a write binding, or null when the run has no standing approval for it. */
-export function writeApproval({ approval }, thread) {
+export function writeApproval({ approval, fields }, thread) {
   if (approval.type === 'none') return () => {}
   if (approval.type === 'gate') {
     const review = gateReview(thread, approval.gate)
     if (!review?.files.length) return null
     const files = review.files.map(({ text }) => approvedValues(text))
     return (args) => {
-      const values = leaves(args)
-      if (!values.length || !files.some((approved) => values.every((value) => approved.has(value)))) {
-        throw new Error('Every value must match one approved file exactly. Copy the values from the file approved at ' + approval.gate)
+      const complete = fields.every((field) => leaves(args[field]).length)
+      if (!complete || !files.some((approved) => fields.every((field) => approved(field, args[field])))) {
+        throw new Error('Send every field, and match one approved file exactly. Copy the values from the file approved at ' + approval.gate)
       }
     }
   }
