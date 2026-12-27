@@ -18,6 +18,7 @@ import { appendArtifactRevision, collectReviewFiles, createArtifactReview, readA
 import { checkpointWorkspace, exists, restoreWorkspace } from './stage-workspace.mjs'
 import { createRunData } from '../../../../packages/run-data/src/index.mjs'
 import { executeBehaviorStage, readDataValue } from './behavior-stage.mjs'
+import { callConnections } from '../../../../packages/behaviors/src/connections.mjs'
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -473,6 +474,8 @@ export function createThreads(config, factories, store) {
         if (stage.kind === 'behavior') {
           return executeBehaviorStage({ stage, thread: { ...thread, state: { ...thread.state, history } }, repo, signal: stageSignal,
             config, data: runData, hooks: await hooksFor(worker, stageSignal),
+            connect: (behavior, plan, callSignal) => callConnections({ behavior, plan, httpTools: config.httpTools,
+              network: [thread.definition.governance?.networkPolicy, worker.networkPolicy], signal: callSignal }),
             trace: (type, message, data) => { if (!stageSignal.aborted) save(thread, type, message, data) } })
         }
         let remaining = 6
