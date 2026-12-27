@@ -9,6 +9,8 @@ import { loadEvaluation } from '../../evaluation/src/load.mjs';
 import { normalizeRunnerTools } from '../../sandbox/src/runner-tools.mjs';
 import { compileHooks, executionSettings, factoryRepositories } from './semantics.mjs';
 import { sharedFactoryValidationShape } from './shared-prompts.mjs';
+import { checkBehaviorPrompts, compileBehaviorStage, checkDataReferences } from './behaviors.mjs';
+import { normalizeBehaviorSources } from '../../behaviors/src/resolve.mjs';
 import { createHash } from 'node:crypto';
 import { readFile, readdir, realpath } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
@@ -77,6 +79,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
   };
 
   let manifest = parseYaml(await read('factory.yaml'), 'factory.yaml');
+  checkBehaviorPrompts(manifest.blueprint);
   validate(ajv, 'factory', sharedFactoryValidationShape(manifest), 'factory.yaml');
   let imports = [];
   let isCanonicalSharedId = () => false;
@@ -91,6 +94,25 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
     validate(ajv, 'factory', manifest, 'factory.yaml');
   }
   const extension = manifest['x-blackarc'] ?? {};
+  const behaviorSources = normalizeBehaviorSources(extension.behaviorSources);
+  const behaviorDigests = [];
+  async function behaviorFiles(path, depth = 0) {
+    if (depth > 6) throw new Error(path + ': behavior folders are limited to six levels');
+    const found = [];
+    for (const entry of await entries(path)) {
+      if (entry.isDirectory()) found.push(...await behaviorFiles(path + '/' + entry.name, depth + 1));
+      else found.push(path + '/' + entry.name);
+    }
+    return found;
+  }
+  const behaviorContext = {
+    sources: behaviorSources, registrations: sharedSources,
+    factoryTree: async (id) => {
+      const base = 'behaviors/' + id;
+      const paths = await behaviorFiles(base);
+      return paths.length ? { list: async () => paths.map((path) => path.slice(base.length + 1)), read: (path) => read(base + '/' + path) } : null;
+    },
+  };
   const repositories = factoryRepositories(manifest);
   const defaults = manifest.workerDefaults ?? manifest.agentDefaults ?? {};
   const policy = extension.governance ?? {};
@@ -328,13 +350,20 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
       } else {
         const prompt = typeof stage.prompt === 'string' ? stage.prompt : (await read(stage.prompt.file)).trim();
         if (!prompt) throw new Error(`Stage ${id}: stage prompt is required`);
-        stages.push({ ...normalized, kind: 'worker', prompt, promptFile: stage.prompt?.file });
+        if (stage['x-blackarc']?.behavior !== undefined) {
+          const behavior = await compileBehaviorStage(id, stage['x-blackarc'].behavior, behaviorContext);
+          behaviorDigests.push([id, behavior.manifest.digest]);
+          stages.push({ ...normalized, kind: 'behavior', prompt, promptFile: stage.prompt?.file, behavior });
+        } else {
+          stages.push({ ...normalized, kind: 'worker', prompt, promptFile: stage.prompt?.file });
+        }
       }
     }
   }
 
   if (blueprint?.['x-blackarc']?.parallel === true) throw new Error('Parallel execution must be inside a nested scope');
   if (blueprint) await compileScope(blueprint);
+  checkDataReferences(stages);
   const visitedWorkers = new Set();
   function checkContainment(id, active = new Set()) {
     if (active.has(id)) throw new Error('Blueprint worker containment must be acyclic');
@@ -471,6 +500,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
   const digest = createHash('sha256')
     .update(JSON.stringify([...files.entries()].sort(([left], [right]) => left.localeCompare(right))))
     .update(imports.length ? JSON.stringify(imports) : '')
+    .update(behaviorDigests.length ? JSON.stringify(behaviorDigests) : '')
     .digest('hex');
   governance.workerPolicies = workers.map(({ id, runner, networkPolicy, secretNames, hooks, tools }) => ({ id, runner, networkPolicy, secretNames, hooks, tools }));
   return { name: manifest.name, version: manifest.schemaVersion, digest, blueprints, workers, skills, tools: toolIds, runnerTools,
