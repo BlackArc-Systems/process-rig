@@ -10,6 +10,7 @@ import { readHookDirectories } from '../../../packages/factory-policy/src/hooks.
 import { readSharedRegistrations } from '../../../packages/ofs-loader/src/shared-git.mjs'
 import { readRepositoryBindings } from '../../../packages/factory-policy/src/repositories.mjs'
 import { readWebhookSecrets, readRunnerImages } from '../../../packages/factory-policy/src/index.mjs'
+import { readBehaviorRunners } from '../../../packages/sandbox/src/behavior.mjs'
 
 export const root = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -48,6 +49,7 @@ export function readConfig(env = process.env) {
   }
   const githubDefaults = readGitHubConfig(env, projects, { allowIncomplete: true })
   return {
+    behaviorRunners: readBehaviorRunners(env), hostSecret: (name) => typeof env[name] === 'string' && env[name].length > 0,
     runnerImage, runnerImages: readRunnerImages(env), remoteRunner: remoteRunnerConfig(env),
     webhookSecrets: readWebhookSecrets(env), hookDirectories: readHookDirectories(env), repositoryBindings: readRepositoryBindings(env, projects),
     sharedSources: readSharedRegistrations(env),

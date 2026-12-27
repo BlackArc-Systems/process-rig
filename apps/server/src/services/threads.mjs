@@ -16,6 +16,8 @@ import { judgeWorkflow, runWorker, WorkerInputRequired } from '../../../../packa
 import { attachmentPath, exportPatch, inspectWorkspacePatch, listDeliverables, prepareAttachedWorkspace, prepareWorkspace, readTrackedFile, useWorkspaceTool, workspacePath } from '../../../../packages/sandbox/src/index.mjs'
 import { appendArtifactRevision, collectReviewFiles, createArtifactReview, readArtifactReview, summarizeArtifactReview } from './artifact-review.mjs'
 import { checkpointWorkspace, exists, restoreWorkspace } from './stage-workspace.mjs'
+import { createRunData } from '../../../../packages/run-data/src/index.mjs'
+import { executeBehaviorStage } from './behavior-stage.mjs'
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -104,6 +106,7 @@ function publicThread(thread, detail = false) {
 export function createThreads(config, factories, store) {
   const changes = new EventEmitter()
   changes.setMaxListeners(0)
+  const runData = createRunData(store)
   const active = new Map()
   const tasks = new Set()
   let stopping = false
@@ -259,7 +262,7 @@ export function createThreads(config, factories, store) {
   }
 
   function get(id) {
-    return { ...publicThread(find(id), true), events: store.events(id) }
+    return { ...publicThread(find(id), true), events: store.events(id), data: runData.list(id) }
   }
 
   function patchPath(id) {
@@ -451,6 +454,11 @@ export function createThreads(config, factories, store) {
       async function runStage(stage, repo, history, stageSignal, preparingSpec = false) {
         const worker = thread.definition.workers.find(({ id }) => id === stage.worker)
         save(thread, 'stage.entered', stage.name + ' starting', { stageId: stage.id, worker: worker.id })
+        if (stage.kind === 'behavior') {
+          return executeBehaviorStage({ stage, thread: { ...thread, state: { ...thread.state, history } }, repo, signal: stageSignal,
+            config, data: runData, hooks: await hooksFor(worker, stageSignal),
+            trace: (type, message, data) => { if (!stageSignal.aborted) save(thread, type, message, data) } })
+        }
         let remaining = 6
         async function dispatch(current, request, runSignal, chain) {
           const delegates = thread.definition.dynamicWorkers && chain.length < 3
