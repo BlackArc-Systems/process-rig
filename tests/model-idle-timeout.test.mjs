@@ -4,8 +4,7 @@ import assert from 'node:assert/strict'
 import { mock, test } from 'node:test'
 import { readConfig } from '../apps/server/src/config.mjs'
 import { chatgptPlan } from '../packages/model-providers/src/chatgpt-plan.mjs'
-
-const minute = 60_000
+import { minute, nextCall, start, stubModel, tick } from './helpers/model-stub.mjs'
 
 test('BSF_MODEL_IDLE_TIMEOUT_MINUTES defaults to 10 and cannot be turned off', () => {
   assert.equal(readConfig({}).modelIdleTimeoutMs, 10 * minute)
@@ -13,6 +12,19 @@ test('BSF_MODEL_IDLE_TIMEOUT_MINUTES defaults to 10 and cannot be turned off', (
   for (const value of ['0', '-3', '2.5', '1441']) {
     assert.throws(() => readConfig({ BSF_MODEL_IDLE_TIMEOUT_MINUTES: value }), /BSF_MODEL_IDLE_TIMEOUT_MINUTES/)
   }
+})
+
+test('a model call that sends nothing for the idle window fails, without a stage limit', async (t) => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  t.after(() => mock.timers.reset())
+  const calls = stubModel(t)
+  const run = start({ modelIdleMs: 10 * minute })
+  const outcome = assert.rejects(run, /sent no data for 10 minutes/)
+  await nextCall(calls, 1)
+  mock.timers.tick(9 * minute)
+  await tick()
+  mock.timers.tick(minute)
+  await outcome
 })
 
 // A ChatGPT plan stream the test feeds by hand: one event per push, the stream errors on abort like fetch.

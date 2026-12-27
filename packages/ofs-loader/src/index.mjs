@@ -12,6 +12,7 @@ import { sharedFactoryValidationShape } from './shared-prompts.mjs';
 import { checkStackLine, orderStackSkills } from './skill-stack.mjs';
 import { checkBehaviorPrompts, compileBehaviorStage, compileWorkerData, checkDataReferences, checkRouting, checkWriteGates } from './behaviors.mjs';
 import { normalizeBehaviorSources } from '../../behaviors/src/resolve.mjs';
+import { maxTimeoutMinutes, validTimeoutMinutes } from '../../harness-api/src/time-limit.mjs';
 import { createHash } from 'node:crypto';
 import { readFile, readdir, realpath } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
@@ -246,6 +247,10 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
     if (automationLevel !== undefined && ![0, 1, 2, 3, 4].includes(automationLevel)) {
       throw new Error(file + ': automationLevel must be 0 observe, 1 recommend, 2 prepare, 3 execute with approval, or 4 bounded autonomy');
     }
+    const timeoutMinutes = data['x-blackarc']?.timeoutMinutes;
+    if (timeoutMinutes !== undefined && !validTimeoutMinutes(timeoutMinutes)) {
+      throw new Error(file + ': x-blackarc.timeoutMinutes must be 0 (no limit) or a whole number of minutes up to ' + maxTimeoutMinutes);
+    }
     const workerTools = data['x-blackarc']?.tools;
     const workerSkills = data['x-blackarc']?.skills;
     const commands = data['x-blackarc']?.commands;
@@ -282,7 +287,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
     workers.push({
       id, name: data['x-blackarc']?.displayName ?? id, role: data.workerRole ?? 'custom',
       description: data.description ?? '', prompt, ...settings,
-      automationLevel, provider, tools: workerTools ?? (localTools.length ? localTools.map(({ name }) => name) : undefined), localTools,
+      automationLevel, ...(timeoutMinutes !== undefined && { timeoutMinutes }), provider, tools: workerTools ?? (localTools.length ? localTools.map(({ name }) => name) : undefined), localTools,
       commands, ...(stack ? { stack } : {}),
       skills: skillList.filter((skill) => !workerSkills || workerSkills.some((value) => selects(skill, value))),
       runner, networkPolicy: normalizeNetwork(data.networkPolicy), secretNames: data.secrets ?? defaults.secrets ?? governance.secretNames,
@@ -362,6 +367,13 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
         throw new Error(id + ': rejectTo requires a gate and must target another stage in the same scope');
       }
       if (stage['x-blackarc']?.parallel === true && !stage.stages) throw new Error(id + ': parallel requires a nested scope');
+      const timeoutMinutes = stage['x-blackarc']?.timeoutMinutes;
+      if (timeoutMinutes !== undefined && (stage.stages || stage['x-blackarc']?.behavior !== undefined)) {
+        throw new Error(id + ': x-blackarc.timeoutMinutes applies to worker stages; a behavior uses its own timeoutSeconds');
+      }
+      if (timeoutMinutes !== undefined && !validTimeoutMinutes(timeoutMinutes)) {
+        throw new Error(id + ': x-blackarc.timeoutMinutes must be 0 (no limit) or a whole number of minutes up to ' + maxTimeoutMinutes);
+      }
       const gates = Object.entries(stage.gates ?? {}).map(([gateId, gate]) => ({ id: gateId, ...gate }));
       const normalized = {
         id, parentId, name: stage.displayName ?? id, worker: stage.worker,
@@ -382,7 +394,8 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
           stages.push({ ...normalized, kind: 'behavior', prompt, promptFile: stage.prompt?.file, behavior });
         } else {
           const typed = await compileWorkerData(id, stage['x-blackarc'], read);
-          stages.push({ ...normalized, kind: 'worker', prompt, promptFile: stage.prompt?.file, ...typed });
+          stages.push({ ...normalized, kind: 'worker', prompt, promptFile: stage.prompt?.file, ...typed,
+            ...(timeoutMinutes !== undefined && { timeoutMinutes }) });
         }
       }
     }

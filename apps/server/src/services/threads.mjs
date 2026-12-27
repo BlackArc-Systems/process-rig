@@ -14,6 +14,7 @@ import { applyGateDecision, applyParallelResult, applyWorkerResult, initialState
 import { hasOptedOut } from '../../../../packages/composio/src/index.mjs'
 import { changeDirectory, demoSpec, readSpec } from '../../../../packages/engine/src/openspec.mjs'
 import { judgeWorkflow, runWorker, WorkerInputRequired } from '../../../../packages/harness-api/src/index.mjs'
+import { StageTimeLimitError } from '../../../../packages/harness-api/src/time-limit.mjs'
 import { attachmentPath, exportPatch, inspectWorkspacePatch, listDeliverables, prepareAttachedWorkspace, prepareWorkspace, readTrackedFile, useWorkspaceTool, workspacePath } from '../../../../packages/sandbox/src/index.mjs'
 import { appendArtifactRevision, collectReviewFiles, createArtifactReview, readArtifactReview, summarizeArtifactReview } from './artifact-review.mjs'
 import { checkpointWorkspace, exists, restoreWorkspace } from './stage-workspace.mjs'
@@ -431,6 +432,7 @@ export function createThreads(config, factories, store) {
             output = await runWorker({
               config: modelConfig, worker, stage, thread, repo: scratch, attachedRepositories: context,
               hooks: await hooksFor(worker), signal, artifactRevision: { note, paths: new Set(files.map(({ path }) => path)) },
+              defaultTimeoutMinutes: config.workerTimeoutMinutes, modelIdleMs: config.modelIdleTimeoutMs,
               onTrace: (type, data) => trace(type, data, stage.id, worker.id),
               onLifecycle: lifecycleTrace(stage, worker, signal),
             })
@@ -507,6 +509,7 @@ export function createThreads(config, factories, store) {
             },
             repo, attachedRepositories: attached, hooks: await hooksFor(current, runSignal),
             signal: runSignal, preparingSpec, specPath, delegates,
+            defaultTimeoutMinutes: config.workerTimeoutMinutes, modelIdleMs: config.modelIdleTimeoutMs,
             requiresSpecApproval: blueprint.specDriven && !specApproved(thread, blueprint),
             canRequestInput: chain.length === 1 && !thread.benchmark && (thread.stageInputs?.length ?? 0) < stageInputLimit,
             operatorInputs: thread.stageInputs?.filter(({ stageId }) => stageId === stage.id)
@@ -617,7 +620,8 @@ export function createThreads(config, factories, store) {
         return
       }
       const detail = signal.aborted ? 'The server stopped during this stage.'
-        : error.name === 'TimeoutError' ? 'The worker reached its time limit.'
+        : error instanceof StageTimeLimitError ? error.message
+          : error.name === 'TimeoutError' ? 'A request in this stage timed out.'
           : error.code ? `Stage failed (${error.code})` : error.message
       failStage(thread, 'stage.failed', detail)
     }

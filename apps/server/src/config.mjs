@@ -2,6 +2,7 @@ import { readMcpConfig } from '../../../packages/mcp-tools/src/index.mjs'
 import { readEventSourceConfig } from '../../../packages/event-sources/src/index.mjs'
 import { readModels } from '../../../packages/model-providers/src/config.mjs'
 import { readModelIdleTimeout } from '../../../packages/model-providers/src/idle.mjs'
+import { readWorkerTimeout } from '../../../packages/harness-api/src/time-limit.mjs'
 import { readHttpTools } from '../../../packages/http-tools/src/index.mjs'
 import { remoteRunnerConfig } from '../../../packages/sandbox/src/remote-runner.mjs'
 import { resolve } from 'node:path'
@@ -61,7 +62,7 @@ export function readConfig(env = process.env) {
     githubDefaults,
     github: githubDefaults.token && githubDefaults.destinations.size ? githubDefaults : null,
     host, port, token, projects, concurrency,
-    modelIdleTimeoutMs: readModelIdleTimeout(env),
+    workerTimeoutMinutes: readWorkerTimeout(env), modelIdleTimeoutMs: readModelIdleTimeout(env),
     secureCookie: env.BSF_SECURE_COOKIE === 'true',
     dataDir: resolve(env.BSF_DATA_DIR || '.blackarc'),
     factoryDir: resolve(env.BSF_FACTORY_DIR || resolve(root, 'factories/minimal')),
