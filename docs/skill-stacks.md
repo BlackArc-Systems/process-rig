@@ -75,3 +75,7 @@ A changed file fails validation with its path. Run `stack export` again after yo
 ## Tools
 
 The stack tool lives in the marketplace (`deliverables/scripts/stack.py`). It lints a stack, builds a Claude Code skill from it, exports it into a factory, and checks that an exported copy still matches its source.
+
+## Replay
+
+Three past LinkedIn drafts and one runbook, scored by hand chain against stack: [stack replay](benchmarks/stack-replay.md).
