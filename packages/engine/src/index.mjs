@@ -1,3 +1,26 @@
+import { isDeepStrictEqual } from 'node:util';
+
+// A data test on edges and gates (x-blackarc.if). Small on purpose: no expressions, no code.
+// read({ from, path, version }) returns the value or undefined.
+export function testCondition(condition, read) {
+  if (condition.all) return condition.all.every((item) => testCondition(item, read));
+  if (condition.any) return condition.any.some((item) => testCondition(item, read));
+  const value = read({ from: condition.data, path: condition.path ?? '', version: condition.version });
+  if (Object.hasOwn(condition, 'exists')) return (value !== undefined) === condition.exists;
+  if (value === undefined) return false;
+  if (Object.hasOwn(condition, 'equals')) return isDeepStrictEqual(value, condition.equals);
+  if (Object.hasOwn(condition, 'notEquals')) return !isDeepStrictEqual(value, condition.notEquals);
+  if (Object.hasOwn(condition, 'in')) return condition.in.some((item) => isDeepStrictEqual(item, value));
+  if (typeof value !== 'number') return false;
+  if (Object.hasOwn(condition, 'gt')) return value > condition.gt;
+  if (Object.hasOwn(condition, 'gte')) return value >= condition.gte;
+  if (Object.hasOwn(condition, 'lt')) return value < condition.lt;
+  if (Object.hasOwn(condition, 'lte')) return value <= condition.lte;
+  return false;
+}
+
+const dataTest = (item) => item?.['x-blackarc']?.if;
+
 function getBlueprint(definition, blueprintId) {
   const blueprint = definition.blueprints.find(({ id }) => id === blueprintId);
   if (!blueprint) throw new Error(`Unknown blueprint ${blueprintId}`);
@@ -68,7 +91,7 @@ export function applyGateDecision(definition, blueprintId, state, decision) {
   return queueGates(updated, stage, index + 1);
 }
 
-export async function settleState(definition, blueprintId, initial, judge, onScope) {
+export async function settleState(definition, blueprintId, initial, judge, onScope, readData = () => undefined) {
   const blueprint = getBlueprint(definition, blueprintId);
   let state = initial;
   while (state.status === 'routing') {
@@ -79,7 +102,9 @@ export async function settleState(definition, blueprintId, initial, judge, onSco
     if (pending.type === 'gates') {
       const stage = getStage(blueprint, state.stageId);
       for (const [offset, gate] of stage.gates.slice(pending.index).entries()) {
-        if (gate.when && await judge({
+        if (dataTest(gate)) {
+          if (!testCondition(dataTest(gate), readData)) continue;
+        } else if (gate.when && await judge({
           type: 'gate', worker: stage.worker, stageId: stage.id, conditions: [gate.when], history: state.history,
         }) === null) continue;
         return { ...state, status: 'waiting', pending: null, gate, gateIndex: pending.index + offset };
@@ -90,7 +115,11 @@ export async function settleState(definition, blueprintId, initial, judge, onSco
     const { edges, scopeId, sourceId } = pending;
     const scope = scopeId && getStage(blueprint, scopeId);
     let target = edges;
-    if (Array.isArray(edges)) {
+    if (Array.isArray(edges) && edges.length && edges.every(dataTest)) {
+      const selected = edges.findIndex((edge) => testCondition(dataTest(edge), readData));
+      if (selected < 0) throw new Error('No transition condition matched at ' + (sourceId ?? scopeId ?? 'workflow entry'));
+      target = edges[selected].stage;
+    } else if (Array.isArray(edges)) {
       const selected = await judge({
         type: 'transition', worker: scope?.worker ?? blueprint.worker,
         stageId: sourceId ?? scopeId, conditions: edges.map(({ when }) => when), history: state.history,

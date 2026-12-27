@@ -1,5 +1,5 @@
 // Loader rules for behavior stages (x-blackarc.behavior on a leaf stage).
-import { builtinData, isDataRef } from '../../behaviors/src/manifest.mjs';
+import { builtinData, compileSchema, isDataRef, schemaErrors } from '../../behaviors/src/manifest.mjs';
 import { resolveBehavior } from '../../behaviors/src/resolve.mjs';
 
 const saveName = /^[a-zA-Z][\w-]{0,39}$/;
@@ -43,6 +43,113 @@ export async function compileBehaviorStage(id, spec, context) {
   const save = spec.save ?? 'result';
   if (typeof save !== 'string' || !saveName.test(save)) throw new Error(location + ': save must be a short data name');
   return { use: spec.use, with: values, save, data: id + '.' + save, manifest };
+}
+
+// x-blackarc.produces on a worker stage: a typed result the worker returns through submit_result.
+// x-blackarc.reads: data records the harness puts into the worker's input.
+export async function compileWorkerData(id, extension = {}, read) {
+  const location = 'Stage ' + id;
+  const result = {};
+  if (extension.produces !== undefined) {
+    const spec = extension.produces;
+    if (!spec || typeof spec !== 'object' || typeof spec.name !== 'string' || !saveName.test(spec.name) || spec.schema === undefined ||
+        Object.keys(spec).some((key) => !['name', 'schema', 'demo'].includes(key))) {
+      throw new Error(location + ': produces needs a name and a schema (and an optional demo record)');
+    }
+    const json = async (value, label) => {
+      if (typeof value !== 'string') return value;
+      try { return JSON.parse(await read(value)); }
+      catch (error) { throw new Error(location + ': ' + label + ' ' + value + ' is not readable JSON', { cause: error }); }
+    };
+    const schema = await json(spec.schema, 'produces.schema');
+    if (!schema || typeof schema !== 'object' || schema.type !== 'object') throw new Error(location + ': produces.schema must be an object schema');
+    const check = compileSchema(schema, location + ': produces.schema');
+    const demo = spec.demo === undefined ? undefined : await json(spec.demo, 'produces.demo');
+    if (demo !== undefined && !check(demo)) throw new Error(location + ': produces.demo does not match produces.schema: ' + schemaErrors(check));
+    result.produces = { name: spec.name, data: id + '.' + spec.name, schema, ...(demo !== undefined && { demo }) };
+  }
+  if (extension.reads !== undefined) {
+    if (!Array.isArray(extension.reads) || extension.reads.length > 12 || extension.reads.some((name) => typeof name !== 'string')) {
+      throw new Error(location + ': reads must list up to 12 data names');
+    }
+    result.reads = extension.reads;
+  }
+  return result;
+}
+
+const operators = ['equals', 'notEquals', 'in', 'gt', 'gte', 'lt', 'lte', 'exists'];
+
+function conditionLeaves(condition, label) {
+  if (!condition || typeof condition !== 'object' || Array.isArray(condition)) throw new Error(label + ': if must be a data test');
+  for (const group of ['all', 'any']) {
+    if (Object.hasOwn(condition, group)) {
+      if (Object.keys(condition).length !== 1 || !Array.isArray(condition[group]) || !condition[group].length || condition[group].length > 12) {
+        throw new Error(label + ': ' + group + ' must list 1 to 12 tests');
+      }
+      return condition[group].flatMap((item) => conditionLeaves(item, label));
+    }
+  }
+  const used = operators.filter((key) => Object.hasOwn(condition, key));
+  const extra = Object.keys(condition).filter((key) => !['data', 'path', 'version', ...operators].includes(key));
+  if (typeof condition.data !== 'string' || used.length !== 1 || extra.length) {
+    throw new Error(label + ': a test names data, an optional path, and one of ' + operators.join(', '));
+  }
+  const [operator] = used;
+  if (operator === 'in' && !Array.isArray(condition.in)) throw new Error(label + ': in must list values');
+  if (['gt', 'gte', 'lt', 'lte'].includes(operator) && typeof condition[operator] !== 'number') throw new Error(label + ': ' + operator + ' needs a number');
+  if (operator === 'exists' && typeof condition.exists !== 'boolean') throw new Error(label + ': exists must be true or false');
+  checkReference({ path: condition.path, version: condition.version }, label);
+  return [condition];
+}
+
+function schemaAt(schema, path) {
+  let node = schema;
+  for (const raw of (path ?? '').split('/').slice(1)) {
+    const key = raw.replaceAll('~1', '/').replaceAll('~0', '~');
+    if (node?.properties && Object.hasOwn(node.properties, key)) node = node.properties[key];
+    else if (node?.items && /^\d+$/.test(key)) node = node.items;
+    else return undefined;
+  }
+  return node;
+}
+
+const classifying = (node) => Boolean(node) && (Array.isArray(node.enum) || node.type === 'boolean' || Object.hasOwn(node, 'const'));
+
+// Section 1.6 rules 1, 4 and 5: behavior branches route in code, a worker field that routes must be
+// an enum or a boolean, and only behavior data can skip a gate.
+export function checkRouting(stages, produced) {
+  for (const stage of stages) {
+    const location = 'Stage ' + stage.id;
+    const edges = Array.isArray(stage.to) ? stage.to : [];
+    const tested = edges.filter((edge) => edge['x-blackarc']?.if !== undefined);
+    if ((stage.kind === 'behavior' && edges.length && tested.length !== edges.length) ||
+        (tested.length && tested.length !== edges.length)) {
+      throw new Error(location + ': a conditional edge after a behavior needs x-blackarc.if on every edge' +
+        (stage.kind === 'behavior' ? '' : ' (do not mix if and judged edges)'));
+    }
+    const leaves = (condition, label) => conditionLeaves(condition, label).map((leaf) => {
+      const source = produced.get(leaf.data);
+      if (!source && !builtinData.has(leaf.data)) throw new Error(label + ' tests unknown data ' + leaf.data);
+      return { leaf, source };
+    });
+    for (const edge of tested) {
+      const label = location + ': edge to ' + edge.stage;
+      for (const { leaf, source } of leaves(edge['x-blackarc'].if, label)) {
+        if (source?.producer === 'worker' && !classifying(schemaAt(source.schema, leaf.path))) {
+          throw new Error(`${label} reads worker field ${leaf.data}${leaf.path ?? ''}, which must be an enum or a boolean in its schema`);
+        }
+      }
+    }
+    for (const gate of stage.gates ?? []) {
+      if (gate['x-blackarc']?.if === undefined) continue;
+      const label = location + ': gate ' + gate.id;
+      for (const { leaf, source } of leaves(gate['x-blackarc'].if, label)) {
+        if (source?.producer !== 'behavior') {
+          throw new Error(`${label} can be skipped only on data a behavior made; ${leaf.data} comes from ${source ? 'a worker' : 'the host'}`);
+        }
+      }
+    }
+  }
 }
 
 export function producedData(stages) {

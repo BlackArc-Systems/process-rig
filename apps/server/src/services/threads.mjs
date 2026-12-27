@@ -17,7 +17,7 @@ import { attachmentPath, exportPatch, inspectWorkspacePatch, listDeliverables, p
 import { appendArtifactRevision, collectReviewFiles, createArtifactReview, readArtifactReview, summarizeArtifactReview } from './artifact-review.mjs'
 import { checkpointWorkspace, exists, restoreWorkspace } from './stage-workspace.mjs'
 import { createRunData } from '../../../../packages/run-data/src/index.mjs'
-import { executeBehaviorStage } from './behavior-stage.mjs'
+import { executeBehaviorStage, readDataValue } from './behavior-stage.mjs'
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -359,6 +359,8 @@ export function createThreads(config, factories, store) {
       }), (event, scope) => {
         if (!signal.aborted) save(thread, event, scope.name + (event === 'scope.started' ? ' starting' : ' completed'),
           { stageId: scope.id, worker: scope.worker })
+      }, (reference) => {
+        try { return readDataValue(runData, thread, reference) } catch { return undefined }
       })
       let repo
       if (thread.mode === 'model') {

@@ -9,7 +9,7 @@ import { loadEvaluation } from '../../evaluation/src/load.mjs';
 import { normalizeRunnerTools } from '../../sandbox/src/runner-tools.mjs';
 import { compileHooks, executionSettings, factoryRepositories } from './semantics.mjs';
 import { sharedFactoryValidationShape } from './shared-prompts.mjs';
-import { checkBehaviorPrompts, compileBehaviorStage, checkDataReferences } from './behaviors.mjs';
+import { checkBehaviorPrompts, compileBehaviorStage, compileWorkerData, checkDataReferences, checkRouting } from './behaviors.mjs';
 import { normalizeBehaviorSources } from '../../behaviors/src/resolve.mjs';
 import { createHash } from 'node:crypto';
 import { readFile, readdir, realpath } from 'node:fs/promises';
@@ -355,7 +355,8 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
           behaviorDigests.push([id, behavior.manifest.digest]);
           stages.push({ ...normalized, kind: 'behavior', prompt, promptFile: stage.prompt?.file, behavior });
         } else {
-          stages.push({ ...normalized, kind: 'worker', prompt, promptFile: stage.prompt?.file });
+          const typed = await compileWorkerData(id, stage['x-blackarc'], read);
+          stages.push({ ...normalized, kind: 'worker', prompt, promptFile: stage.prompt?.file, ...typed });
         }
       }
     }
@@ -363,7 +364,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
 
   if (blueprint?.['x-blackarc']?.parallel === true) throw new Error('Parallel execution must be inside a nested scope');
   if (blueprint) await compileScope(blueprint);
-  checkDataReferences(stages);
+  checkRouting(stages, checkDataReferences(stages));
   const visitedWorkers = new Set();
   function checkContainment(id, active = new Set()) {
     if (active.has(id)) throw new Error('Blueprint worker containment must be acyclic');
