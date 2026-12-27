@@ -2,41 +2,48 @@ import { chat, responses } from './openai.mjs'
 import { anthropic } from './anthropic.mjs'
 import { gemini } from './gemini.mjs'
 import { chatgptPlan, discoverChatgptPlan } from './chatgpt-plan.mjs'
+import { defaultModelIdleMinutes, idleWatch, watchedBody } from './idle.mjs'
 
 const adapters = { openai: chat, 'openai-responses': responses, 'chatgpt-plan': chatgptPlan, anthropic, gemini }
 
-async function send({ url, headers, body, signal, provider, limit = 512 * 1024 }) {
+// idleMs ends a request that sends nothing for that long. It restarts on every chunk, so it never caps total time.
+async function send({ url, headers, body, signal, provider, limit = 512 * 1024, idleMs = defaultModelIdleMinutes * 60_000 }) {
   const payload = body && JSON.stringify(body)
   if (payload && Buffer.byteLength(payload) > 2 * 1024 * 1024) throw new Error('Model request exceeded its size limit')
-  let response
+  const watch = idleWatch(signal, idleMs, provider)
   try {
-    response = await fetch(url, {
-      method: body ? 'POST' : 'GET', signal, redirect: 'error',
-      headers: { Accept: 'application/json', ...(body && { 'Content-Type': 'application/json' }), ...headers },
-      body: payload,
-    })
-  } catch {
-    signal.throwIfAborted()
-    throw new Error('Could not connect to model provider ' + provider)
-  }
-  if (!response.ok) {
-    await response.body?.cancel()
-    throw new Error('Model provider ' + provider + ' returned HTTP ' + response.status)
-  }
-  const chunks = []
-  let size = 0
-  for await (const chunk of response.body) {
-    size += chunk.byteLength
-    if (size > limit) throw new Error('Model provider response exceeded its size limit')
-    chunks.push(chunk)
-  }
-  try { return JSON.parse(Buffer.concat(chunks)) }
-  catch { throw new Error('Model provider returned an invalid JSON response') }
+    let response
+    try {
+      response = await fetch(url, {
+        method: body ? 'POST' : 'GET', signal: watch.signal, redirect: 'error',
+        headers: { Accept: 'application/json', ...(body && { 'Content-Type': 'application/json' }), ...headers },
+        body: payload,
+      })
+    } catch {
+      watch.signal.throwIfAborted()
+      throw new Error('Could not connect to model provider ' + provider)
+    }
+    watch.touch()
+    if (!response.ok) {
+      await response.body?.cancel()
+      throw new Error('Model provider ' + provider + ' returned HTTP ' + response.status)
+    }
+    const chunks = []
+    let size = 0
+    for await (const chunk of watchedBody(response.body, watch)) {
+      size += chunk.byteLength
+      if (size > limit) throw new Error('Model provider response exceeded its size limit')
+      chunks.push(chunk)
+    }
+    try { return JSON.parse(Buffer.concat(chunks)) }
+    catch { throw new Error('Model provider returned an invalid JSON response') }
+  } finally { watch.clear() }
 }
 
-export async function requestModel({ profile, model }, messages, tools, signal) {
+export async function requestModel({ profile, model }, messages, tools, signal, { idleMs } = {}) {
   if (!profile.configured) throw new Error('Set the credentials for model provider ' + profile.id)
-  return adapters[profile.type]({ profile, model, messages, tools, signal, send })
+  const sendWithIdle = idleMs ? (options) => send({ ...options, idleMs }) : send
+  return adapters[profile.type]({ profile, model, messages, tools, signal, send: sendWithIdle, idleMs })
 }
 
 export async function discoverModels(profile, signal) {

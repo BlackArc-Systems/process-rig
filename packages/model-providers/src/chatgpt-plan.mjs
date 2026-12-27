@@ -1,3 +1,5 @@
+import { defaultModelIdleMinutes, idleWatch, watchedBody } from './idle.mjs'
+
 const endpoint = 'https://api.openai.com/v1'
 const namespace = 'blackarc'
 const planTurn = Symbol.for('blackarc.chatgptPlanTurn')
@@ -7,13 +9,13 @@ function isIdentifier(value, maxLength) {
   return typeof value === 'string' && value.length <= maxLength && /^[^\s\x00-\x1f\x7f]+$/.test(value)
 }
 
-async function request(profile, path, signal, fetchImpl, body) {
+// A catalog read has a 20-second cap. An inference stream has an idle timeout instead (watch), so a long answer is never cut.
+async function request(profile, path, signal, fetchImpl, body, watch) {
   const token = profile.apiKey
   if (typeof token !== 'string' || token.length > 8_192 || !/^[\x21-\x7e]+$/.test(token)) {
     throw new Error('A provisioned Sign in with ChatGPT access token is required')
   }
-  const timeout = AbortSignal.timeout(body ? 120_000 : 20_000)
-  const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout
+  const deadline = watch ? watch.signal : signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000)
   const payload = body && JSON.stringify(body)
   if (payload && Buffer.byteLength(payload) > 2 * 1024 * 1024) throw new Error('Model request exceeded its size limit')
   let response
@@ -109,7 +111,7 @@ function conversation(profile, model, messages) {
   return { input, ...(instructions.length ? { instructions: instructions.join('\n\n') } : {}) }
 }
 
-async function completedResponse(response) {
+async function completedResponse(response, watch) {
   if (!(response.headers.get('content-type') ?? '').toLowerCase().startsWith('text/event-stream') || !response.body) {
     await response.body?.cancel()
     throw new Error('ChatGPT plan API did not return a response stream')
@@ -118,7 +120,7 @@ async function completedResponse(response) {
   let bytes = 0
   let buffer = ''
   let fields = []
-  for await (const chunk of response.body) {
+  for await (const chunk of watchedBody(response.body, watch)) {
     bytes += chunk.byteLength
     if (bytes > 2 * 1024 * 1024) throw new Error('ChatGPT plan response stream exceeded its size limit')
     buffer += decoder.decode(chunk, { stream: true })
@@ -186,7 +188,7 @@ function normalizedOutput(result, profile, model, tools) {
   return { message, usage }
 }
 
-export async function chatgptPlan({ profile, model, messages, tools = [], signal, fetchImpl = fetch }) {
+export async function chatgptPlan({ profile, model, messages, tools = [], signal, fetchImpl = fetch, idleMs = defaultModelIdleMinutes * 60_000 }) {
   const definitions = tools.map(({ function: tool }) => ({
     type: 'function',
     name: tool.name,
@@ -194,14 +196,18 @@ export async function chatgptPlan({ profile, model, messages, tools = [], signal
     parameters: tool.parameters ?? { type: 'object', properties: {} },
     strict: false,
   }))
-  const response = await request(profile, '/responses', signal, fetchImpl, {
-    model, ...conversation(profile, model, messages),
-    store: false,
-    stream: true,
-    include: ['reasoning.encrypted_content'],
-    ...(definitions.length ? { tools: [{
-      type: 'namespace', name: namespace, description: 'Tools provided by the BlackArc workspace.', tools: definitions,
-    }] } : {}),
-  })
-  return normalizedOutput(await completedResponse(response), profile, model, tools)
+  const watch = idleWatch(signal, idleMs, profile.id)
+  try {
+    const response = await request(profile, '/responses', signal, fetchImpl, {
+      model, ...conversation(profile, model, messages),
+      store: false,
+      stream: true,
+      include: ['reasoning.encrypted_content'],
+      ...(definitions.length ? { tools: [{
+        type: 'namespace', name: namespace, description: 'Tools provided by the BlackArc workspace.', tools: definitions,
+      }] } : {}),
+    }, watch)
+    watch.touch()
+    return normalizedOutput(await completedResponse(response, watch), profile, model, tools)
+  } finally { watch.clear() }
 }
