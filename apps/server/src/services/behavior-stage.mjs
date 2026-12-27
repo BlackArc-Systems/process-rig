@@ -50,7 +50,14 @@ export async function executeBehaviorStage({ stage, thread, repo, signal, config
   const image = behaviorImage(config, manifest.runner)
   const demo = !image && thread.mode === 'demo'
   if (!image && !demo) throw new Error(stage.name + ': approve a runner image for ' + manifest.runner + ' (BSF_BEHAVIOR_RUNNERS and BSF_RUNNER_IMAGES)')
-  const key = inputsDigest(input)
+  // A behavior with connections asks the outside world first, so the cache key covers the answers too:
+  // a retry after the ERP changed runs again instead of reusing stale results.
+  let responses, calls = 0
+  if (manifest.connections.length && !demo) {
+    const planned = await runBehavior({ behavior: manifest, input, phase: 'plan', image, workspace: repo, signal })
+    ;({ responses, calls } = await connect(manifest, planned.plan, signal))
+  }
+  const key = inputsDigest(input, responses)
   const base = { stageId: stage.id, worker: stage.worker, behavior: manifest.id, version: manifest.version, digest: manifest.digest, dataName: name }
   const cached = data.cached(thread.id, name, manifest.digest, key)
   if (cached && cached.demo === demo) {
@@ -59,15 +66,10 @@ export async function executeBehaviorStage({ stage, thread, repo, signal, config
       { ...base, exitCode: 0, durationMs: 0, cached: true, demo, dataVersion: cached.version })
     return summary(manifest, cached)
   }
-  let output, files = [], exitCode = 0, durationMs = 0, calls = 0
+  let output, files = [], exitCode = 0, durationMs = 0
   if (demo) {
     output = manifest.fixtures[0].expected
   } else {
-    let responses
-    if (manifest.connections.length) {
-      const planned = await runBehavior({ behavior: manifest, input, phase: 'plan', image, workspace: repo, signal })
-      ;({ responses, calls } = await connect(manifest, planned.plan, signal))
-    }
     const result = await runBehavior({ behavior: manifest, input, responses, image, workspace: repo, signal })
     ;({ output, files, exitCode, durationMs } = result)
   }

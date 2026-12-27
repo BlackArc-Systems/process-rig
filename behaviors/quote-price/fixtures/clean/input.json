@@ -1,0 +1,2 @@
+{"rfq":{"reference":"NW-4471","contact":"Dana Reyes, Northwind Fitness","currency":"USD","marginBasisPoints":2500,"lines":[{"sku":"CAB-1M","quantity":24,"description":"Patch cable, 1 m"},{"sku":"SW-8P","quantity":2,"description":"8-port switch"}]},
+ "costs":[{"sku":"CAB-1M","quantity":24,"unitCostMinor":1200,"costReference":"ERP-CAB-1M-CHI-202612"},{"sku":"SW-8P","quantity":2,"unitCostMinor":8999,"costReference":"ERP-SW-8P-CHI-202612"}]}

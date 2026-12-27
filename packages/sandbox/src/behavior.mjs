@@ -171,7 +171,7 @@ function checkPlan(behavior, plan) {
   if (!Array.isArray(plan) || plan.length > planLimit) throw new BehaviorFailed(behavior.id + ': the plan must list up to ' + planLimit + ' requests')
   const keys = new Set()
   for (const item of plan) {
-    if (!item || typeof item.key !== 'string' || !/^[\w.:-]{1,80}$/.test(item.key) || keys.has(item.key) ||
+    if (!item || typeof item.key !== 'string' || !/^[\w.:@/-]{1,80}$/.test(item.key) || keys.has(item.key) ||
         typeof item.tool !== 'string' || !item.args || typeof item.args !== 'object' || Array.isArray(item.args)) {
       throw new BehaviorFailed(behavior.id + ': each plan request needs a unique key, a tool and an args object')
     }

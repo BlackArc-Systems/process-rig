@@ -1,0 +1,84 @@
+schemaVersion: '0.2.0'
+name: Quoting (blocks)
+description: Turn a request for quote into a costed, verified quote. Code does the lookups, math and checks; models read the email and review the terms.
+repositories: []
+workerDefaults: {model: auto}
+x-blackarc:
+  blueprintName: Quote request (blocks)
+  standaloneWorkers: [plumb, rivet, folio]
+  governance: {allowAutomaticDelivery: false}
+blueprint:
+  worker: plumb
+  start: {to: intake}
+  stages:
+    intake:
+      displayName: Read the RFQ
+      worker: plumb
+      prompt: {file: stages/intake.md}
+      x-blackarc:
+        produces: {name: rfq, schema: schemas/rfq.schema.json, demo: schemas/rfq.demo.json}
+      to: costs
+    costs:
+      displayName: Look up ERP costs
+      worker: rivet
+      prompt: {file: stages/costs.md}
+      x-blackarc:
+        behavior:
+          use: erp-cost-lookup@1
+          with:
+            lines: {from: intake.rfq, path: /lines}
+            currency: {from: intake.rfq, path: /currency}
+            warehouse: {from: intake.rfq, path: /warehouse}
+            asOf: {from: intake.rfq, path: /costDate}
+      to:
+        - stage: resolve
+          when: Some lines lack a valid ERP cost.
+          x-blackarc: {if: {data: costs.result, path: /status, equals: needs_input}}
+        - stage: price
+          when: Every line has a valid ERP cost.
+          x-blackarc: {if: {data: costs.result, path: /status, equals: ok}}
+    resolve:
+      displayName: Ask for cost evidence
+      worker: rivet
+      prompt: {file: stages/resolve.md}
+      x-blackarc: {reads: [costs.result]}
+      to: costs
+    price:
+      displayName: Price the lines
+      worker: rivet
+      prompt: {file: stages/price.md}
+      x-blackarc:
+        behavior:
+          use: quote-price@1
+          with:
+            rfq: {from: intake.rfq}
+            costs: {from: costs.result, path: /costs}
+      to:
+        - stage: resolve
+          when: A line has no cost record.
+          x-blackarc: {if: {data: price.result, path: /status, equals: needs_input}}
+        - stage: verify
+          when: Pricing is complete.
+          x-blackarc: {if: {data: price.result, path: /status, equals: ok}}
+    verify:
+      displayName: Recompute and scan the quote
+      worker: folio
+      prompt: {file: stages/verify.md}
+      x-blackarc:
+        behavior:
+          use: quote-verify@1
+          with:
+            price: {from: price.result}
+            costs: {from: costs.result, path: /costs}
+            marginBasisPoints: {from: intake.rfq, path: /marginBasisPoints}
+      to: review
+    review:
+      displayName: Review terms and approve
+      worker: folio
+      prompt: {file: stages/review.md}
+      x-blackarc: {reads: [price.result, verify.result], rejectTo: intake}
+      gates:
+        approve-quote:
+          prompt: Approve the verified quote for handoff?
+          outputs: Approve the draft quote or return it with corrections to the request.
+      to: end

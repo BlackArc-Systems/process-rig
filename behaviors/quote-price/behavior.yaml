@@ -1,0 +1,63 @@
+id: quote-price
+version: 1.0.0
+description: Price RFQ lines from ERP cost records at a target gross margin and write the quote and the internal cost review.
+guidance:
+  when: Use when cost records exist for every RFQ line and a quote needs unit prices, extensions and totals.
+  notes: Money is in minor units (cents) and the margin in basis points. Unit price = cost x 10000 / (10000 - margin), rounded half up to the minor unit. Costs and ERP references go only in the cost review.
+runner: behaviors-python
+entry: [python3, run.py]
+timeoutSeconds: 30
+workspace: none
+effects: none
+files: [deliverables/quote.md, deliverables/cost-review.md]
+inputs:
+  type: object
+  additionalProperties: false
+  required: [rfq, costs]
+  properties:
+    rfq:
+      type: object
+      required: [currency, lines, marginBasisPoints]
+      properties:
+        reference: {type: [string, 'null']}
+        contact: {type: string}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        marginBasisPoints: {type: integer, minimum: 0, maximum: 9500}
+        lines:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [sku, quantity]
+            properties:
+              sku: {type: string}
+              quantity: {type: integer, minimum: 1}
+              description: {type: string}
+    costs:
+      type: array
+      items:
+        type: object
+        required: [sku, quantity, unitCostMinor]
+        properties:
+          sku: {type: string}
+          quantity: {type: integer}
+          unitCostMinor: {type: integer, minimum: 1}
+          costReference: {type: string}
+outputs:
+  type: object
+  additionalProperties: false
+  required: [status, currency, lines, totalMinor, totalCostMinor, grossMarginBasisPoints, customerQuote, summary]
+  properties:
+    status: {enum: [ok, needs_input]}
+    currency: {type: string}
+    lines:
+      type: array
+      items:
+        type: object
+        required: [sku, quantity, unitCostMinor, unitPriceMinor, extensionMinor, extendedCostMinor]
+    missing: {type: array, items: {type: string}}
+    totalMinor: {type: integer}
+    totalCostMinor: {type: integer}
+    grossMarginBasisPoints: {type: integer}
+    customerQuote: {type: string}
+    summary: {type: string}

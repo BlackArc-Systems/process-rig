@@ -1,0 +1,2 @@
+{"SW-24P@3":{"status":"stale","sku":"SW-24P","quantity":3,"warehouse":"CHI-01","currency":"USD","unitCostMinor":24900,"validFrom":"2026-11-01","validThrough":"2026-11-30","costReference":"ERP-SW-24P-CHI-202611","reason":"The ERP cost is not valid on 2026-12-26."},
+ "XYZ-999@5":{"status":"not_found","sku":"XYZ-999","quantity":5,"warehouse":"CHI-01","currency":"USD","reason":"No ERP cost for this SKU, warehouse and currency."}}

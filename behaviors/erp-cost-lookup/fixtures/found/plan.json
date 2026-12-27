@@ -1,0 +1,2 @@
+[{"args":{"asOf":"2026-12-26","currency":"USD","quantity":24,"sku":"CAB-1M","warehouse":"CHI-01"},"key":"CAB-1M@24","tool":"erp_cost_lookup"},
+ {"args":{"asOf":"2026-12-26","currency":"USD","quantity":2,"sku":"SW-8P","warehouse":"CHI-01"},"key":"SW-8P@2","tool":"erp_cost_lookup"}]
