@@ -13,8 +13,8 @@ const execute = promisify(execFile)
 
 // A tar of the named entries as a stream. It fails when tar fails, so a partial copy never looks complete.
 export function packFiles(directory, entries, options = []) {
-  // COPYFILE_DISABLE stops macOS tar from adding a hidden ._ file for each file with attributes.
-  const child = spawn('tar', ['-cf', '-', ...options, '-C', directory, ...entries], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, COPYFILE_DISABLE: '1' } })
+  // macOS tar would add a hidden ._ file and a header that Linux tar warns about, for each file with attributes.
+  const child = spawn('tar', ['-cf', '-', '--no-xattrs', ...options, '-C', directory, ...entries], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, COPYFILE_DISABLE: '1' } })
   const archive = new PassThrough()
   const fail = (cause) => archive.destroy(new Error('Could not copy the project files', { cause }))
   child.stdout.pipe(archive, { end: false })

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -53,6 +54,15 @@ test('a check, a remote check and a behavior run on a 450 MB project', { skip: !
     const result = await runBehavior({ behavior, input: {}, image, workspace: project, signal: signal() })
     assert.equal(result.output.bytes, bytes)
   })
+})
+
+test('file attributes add no warnings and no extra files', { skip: (!image || process.platform !== 'darwin') && 'needs macOS, Docker and a test image' }, async (t) => {
+  const project = await mkdtemp(join(tmpdir(), 'attributes-'))
+  t.after(() => rm(project, { recursive: true, force: true }))
+  await writeFile(join(project, 'a.txt'), 'a')
+  execFileSync('xattr', ['-w', 'com.example.note', 'x', join(project, 'a.txt')])
+  const result = await verifyWorkspace(project, image, 'ls -A', signal())
+  assert.deepEqual([result.stdout, result.stderr], ['a.txt\n', ''])
 })
 
 test('a project that cannot be packed fails the check instead of testing half of it', { skip: !image && 'needs Docker and a test image' }, async () => {
