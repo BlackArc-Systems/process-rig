@@ -41,7 +41,7 @@ export function directoryTree(directory) {
     list: () => walk(directory),
     async read(path) {
       const actual = await realpath(join(directory, path))
-      const inside = relative(directory, actual)
+      const inside = relative(await realpath(directory), actual)
       if (inside.startsWith('..' + sep) || inside === '..') throw new Error(path + ': file must be inside the behavior folder')
       return new TextDecoder('utf-8', { fatal: true }).decode(await readFile(actual)).replace(/\r\n?/g, '\n')
     },

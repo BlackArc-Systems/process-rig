@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -36,6 +36,14 @@ json.dump({"status": "ok", "value": 0, "summary": "reached" if reached else "off
 const clockScript = `import json, os, time
 json.dump({"status": "ok", "value": time.time_ns() % 1000000007, "summary": "clock"}, open(os.path.join(os.environ["BEHAVIOR_OUT"], "output.json"), "w"))
 `
+
+test('a behavior loads when its folder is reached through a symlink', async (t) => {
+  const { folder } = await sample(t)
+  const link = join(folder, '..', 'link')
+  await symlink(folder, link)
+  const behavior = await readBehavior(directoryTree(link), { label: 'test' })
+  assert.equal(behavior.id, 'double')
+})
 
 test('bad input is rejected before any container starts', async (t) => {
   const { behavior } = await sample(t)

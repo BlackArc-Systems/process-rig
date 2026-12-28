@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -12,7 +12,8 @@ import { loadFactory } from '../packages/ofs-loader/src/index.mjs'
 import { checkHookPolicies, loadHookPolicies } from '../packages/factory-policy/src/hooks.mjs'
 
 async function fixture() {
-  const directory = await mkdtemp(join(tmpdir(), 'processrig-conformance-'))
+  // Hook policies refuse symlinks, and the macOS temp folder is behind one.
+  const directory = await mkdtemp(join(await realpath(tmpdir()), 'processrig-conformance-'))
   const file = async (path, data) => {
     const target = join(directory, path)
     await mkdir(dirname(target), { recursive: true })
