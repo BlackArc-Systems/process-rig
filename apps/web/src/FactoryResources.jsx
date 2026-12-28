@@ -3,10 +3,12 @@ import AutomationStudio from "./AutomationStudio";
 import ComposioBindings from "./ComposioBindings";
 import McpConnections from "./McpConnections";
 import RunnerTools from "./RunnerTools";
+import WebResearch from "./WebResearch";
 
 export default function FactoryResources({ factory, view, hook, onRun, onChanged }) {
   if (view === "automation") return <AutomationStudio key={hook ? JSON.stringify(hook) : factory.id} hook={hook} factory={factory} onRun={onRun} onChanged={onChanged}/>;
   return <div className="factory-grid integrations">
+    <WebResearch factory={factory} onChanged={onChanged}/>
     <McpConnections factory={factory} onChanged={onChanged}/>
     <ComposioBindings factory={factory} onChanged={onChanged}/>
     <RunnerTools factory={factory} onChanged={onChanged}/>
@@ -17,7 +19,7 @@ export default function FactoryResources({ factory, view, hook, onRun, onChanged
         {(factory.workers ?? []).flatMap(({ id, name, skills }) => (skills ?? []).filter(({ path }) => path.startsWith("workers/"))
           .map(({ path }) => <li key={id + "/" + path}><code>{path}</code><small>{name}</small></li>))}
         {(factory.tools ?? []).filter((tool) => !(factory.runnerTools ?? []).some(({ name }) => name === tool))
-          .map((tool) => <li key={tool}><code>{tool}</code><small>Workspace</small></li>)}
+          .map((tool) => <li key={tool}><code>{tool}</code><small>{tool.startsWith("web_") ? "Web" : "Workspace"}</small></li>)}
         {(factory.customTools ?? []).map((tool) => <li key={tool}><code>{tool}</code><small>HTTP</small></li>)}
         {Object.entries(factory.mcp ?? {}).flatMap(([profile, tools]) => tools.map((tool) =>
           <li key={profile + "/" + tool}><code>{profile}/{tool}</code><small>MCP</small></li>))}

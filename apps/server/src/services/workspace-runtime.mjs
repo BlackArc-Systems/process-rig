@@ -31,6 +31,12 @@ export function checkWorkspaceBindings(definition, blueprint, config, modelSelec
   }
 }
 
+// The model profiles a stage may send data to, or null for no limit. Its web research stays inside them too.
+export function stageProviders(stage, config) {
+  const limits = (stage.workspaces ?? []).map(({ id }) => config.workspaces?.get(id)?.providers).filter(Boolean)
+  return limits.length ? limits.reduce((left, right) => left.filter((id) => right.includes(id))) : null
+}
+
 const newestPins = (thread) => Object.fromEntries((thread.workspacePins ?? []).map((pin) => [pin.id, pin]))
 
 export function workspaceRunData(thread) {

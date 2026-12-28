@@ -27,6 +27,8 @@ const FactoryStudio = React.lazy(() => import("./FactoryStudio"));
 const FactoryResources = React.lazy(() => import("./FactoryResources"));
 const SharedImports = React.lazy(() => import("./SharedImports"));
 const ModelProviders = React.lazy(() => import("./ModelProviders"));
+const Secrets = React.lazy(() => import("./Secrets"));
+const ModelAccounts = React.lazy(() => import("./ModelAccounts"));
 const ProviderCredentials = React.lazy(() => import("./ProviderCredentials"));
 const IntegrationSettings = React.lazy(() => import("./IntegrationSettings"));
 const Evaluation = React.lazy(() => import("./Evaluation"));
@@ -334,7 +336,7 @@ const factorySections = [
   ["source", "Blueprint & files"], ["imports", "Imports"], ["stages", "Stages"], ["models", "Worker models"], ["automation", "Automations"],
   ["tools", "Tools & skills"], ["runners", "Runners"], ["webhooks", "Webhooks"], ["runtime", "Runtime"], ["revisions", "Revisions"],
 ];
-const settingsSections = [["providers", "Provider credentials"], ["jira", "Jira"], ["composio", "Composio"], ["github", "GitHub"]];
+const settingsSections = [["providers", "Model providers"], ["secrets", "Secrets"], ["jira", "Jira"], ["composio", "Composio"], ["github", "GitHub"]];
 const evaluationSections = [["scores", "Scores"], ["benchmarks", "Benchmarks"]];
 const governanceSections = [["policy", "Policy"], ["audit", "Audit trail"]];
 
@@ -399,7 +401,7 @@ function SettingsPage({ view, refresh }) {
   return <><div className="page-heading"><div><h1>Settings</h1><p>Connections shared by this ProcessRig instance.</p></div></div>
     <SectionNav page="settings" label="Settings sections" sections={settingsSections} current={section}/>
     <React.Suspense fallback={<p role="status">Loading settings…</p>}>
-      {section === "providers" ? <ProviderCredentials onChanged={refresh}/> :
+      {section === "secrets" ? <Secrets/> : section === "providers" ? <div className="pc-stack"><ModelAccounts onChanged={refresh}/><ProviderCredentials onChanged={refresh}/></div> :
         <IntegrationSettings key={section} kind={section} onChanged={refresh}/>}
     </React.Suspense>
   </>;

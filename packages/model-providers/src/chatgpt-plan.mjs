@@ -188,6 +188,16 @@ function normalizedOutput(result, profile, model, tools) {
   return { message, usage }
 }
 
+/** One streamed plan request, returned as its completed response. */
+export async function planResponse(profile, body, signal, idleMs = defaultModelIdleMinutes * 60_000, fetchImpl = fetch) {
+  const watch = idleWatch(signal, idleMs, profile.id)
+  try {
+    const response = await request(profile, '/responses', signal, fetchImpl, body, watch)
+    watch.touch()
+    return await completedResponse(response, watch)
+  } finally { watch.clear() }
+}
+
 export async function chatgptPlan({ profile, model, messages, tools = [], signal, fetchImpl = fetch, idleMs = defaultModelIdleMinutes * 60_000 }) {
   const definitions = tools.map(({ function: tool }) => ({
     type: 'function',
@@ -196,18 +206,14 @@ export async function chatgptPlan({ profile, model, messages, tools = [], signal
     parameters: tool.parameters ?? { type: 'object', properties: {} },
     strict: false,
   }))
-  const watch = idleWatch(signal, idleMs, profile.id)
-  try {
-    const response = await request(profile, '/responses', signal, fetchImpl, {
-      model, ...conversation(profile, model, messages),
-      store: false,
-      stream: true,
-      include: ['reasoning.encrypted_content'],
-      ...(definitions.length ? { tools: [{
-        type: 'namespace', name: namespace, description: 'Tools provided by the BlackArc workspace.', tools: definitions,
-      }] } : {}),
-    }, watch)
-    watch.touch()
-    return normalizedOutput(await completedResponse(response, watch), profile, model, tools)
-  } finally { watch.clear() }
+  const result = await planResponse(profile, {
+    model, ...conversation(profile, model, messages),
+    store: false,
+    stream: true,
+    include: ['reasoning.encrypted_content'],
+    ...(definitions.length ? { tools: [{
+      type: 'namespace', name: namespace, description: 'Tools provided by the BlackArc workspace.', tools: definitions,
+    }] } : {}),
+  }, signal, idleMs, fetchImpl)
+  return normalizedOutput(result, profile, model, tools)
 }

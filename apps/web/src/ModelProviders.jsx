@@ -42,7 +42,7 @@ function ProfileList({ providers, defaultProvider, selected, onSelect }) {
   </div>;
 }
 
-function ModelBrowser({ provider, discovery, onDiscover }) {
+function ModelBrowser({ provider, discovery, onDiscover, onDefault }) {
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(30);
   const [copied, setCopied] = useState(null);
@@ -71,6 +71,7 @@ function ModelBrowser({ provider, discovery, onDiscover }) {
           <code>{provider.id}</code>
         </p>
       </div>
+      {onDefault && <button type="button" className="secondary mp-action" onClick={onDefault}>Make default</button>}
       {provider.discovery && <button type="button" className="secondary mp-action" onClick={onDiscover} disabled={!provider.configured || discovery?.busy}>
         <RefreshCw size={14} aria-hidden="true"/>
         {discovery?.busy ? "Discovering…" : discovery?.models ? "Refresh models" : "Discover models"}
@@ -213,6 +214,14 @@ export default function ModelProviders({ factory, onChanged }) {
     }
   }
 
+  async function makeDefault(id) {
+    setError("");
+    try {
+      setCatalog(await request("/providers/default", { id }, "PUT"));
+      onChanged?.();
+    } catch (failure) { setError(failure.message); }
+  }
+
   return <section className="mp-panel" aria-label="Model providers">
     <div className="mp-header">
       <div className="mp-heading-icon"><Settings2 size={19} aria-hidden="true"/></div>
@@ -225,10 +234,11 @@ export default function ModelProviders({ factory, onChanged }) {
     </div> : !catalog ? <p className="mp-panel-message" role="status">Loading providers…</p> : selected ? <>
       <div className="mp-workspace">
         <ProfileList providers={catalog.providers} defaultProvider={catalog.defaultProvider} selected={selected.id} onSelect={setSelection}/>
-        <ModelBrowser key={selected.id} provider={selected} discovery={discoveries[selected.id]} onDiscover={() => discover(selected.id)}/>
+        <ModelBrowser key={selected.id} provider={selected} discovery={discoveries[selected.id]} onDiscover={() => discover(selected.id)}
+          onDefault={selected.configured && selected.id !== catalog.defaultProvider ? () => makeDefault(selected.id) : null}/>
       </div>
     </> : <div className="mp-panel-message mp-zero"><Cpu size={19} aria-hidden="true"/>
-      <div><strong>No provider profiles configured</strong><p>Set <code>BSF_PROVIDERS</code> on the server to add hosted or local model profiles.</p></div>
+      <div><strong>No provider profiles configured</strong><p>Connect an account, add a key or add a local model server in <a href="#/settings?view=providers">Settings</a>.</p></div>
     </div>}
     {catalog && <WorkerMappings workers={factory?.workers ?? []} providers={profiles} defaultProvider={catalog.defaultProvider}/>}
     {factory?.editable && factory.revision && factory.workers?.length > 0 && configured.length > 0 &&

@@ -12,8 +12,8 @@ const accountDocs = [
   ["Gemini API keys", "https://aistudio.google.com/docs/get-started"],
 ];
 
-function SecretField({ label = "API key", disabled }) {
-  return <label>{label}<input name="apiKey" type="password" required disabled={disabled}
+function SecretField({ label = "API key", required = true, disabled }) {
+  return <label>{label}<input name="apiKey" type="password" required={required} disabled={disabled}
     autoComplete="new-password" autoCapitalize="off" spellCheck={false} maxLength={4096}/></label>;
 }
 
@@ -29,7 +29,8 @@ function AddConnection({ templates, busy, onClose, onSubmit }) {
     const apiKey = String(fields.get("apiKey")).trim();
     form.elements.apiKey.value = "";
     const defaultModel = String(fields.get("defaultModel") || "").trim();
-    onSubmit({ id: String(fields.get("id")).trim(), template, label: String(fields.get("label")).trim() || entry.label, apiKey,
+    onSubmit({ id: String(fields.get("id")).trim(), template, label: String(fields.get("label")).trim() || entry.label,
+      ...(apiKey ? { apiKey } : {}), ...(entry.custom ? { baseUrl: String(fields.get("baseUrl")).trim() } : {}),
       ...(defaultModel ? { defaultModel } : {}) });
   }}>
     <div className="pc-fields">
@@ -38,11 +39,13 @@ function AddConnection({ templates, busy, onClose, onSubmit }) {
       </select></label>
       <label>Profile ID<input name="id" value={profileId ?? (template ? template.replace(/^builtin-/, "") + "-team" : "")} onChange={event => setProfileId(event.target.value)}
         pattern={"[a-z][a-z0-9\\-]{0,39}"} maxLength={40} required disabled={busy}/></label>
+      {entry?.custom && <label>Server address<input name="baseUrl" required placeholder="http://my-server:4000" spellCheck={false} maxLength={500} disabled={busy}/></label>}
       <label>Display name<input name="label" placeholder={entry?.label} maxLength={80} disabled={busy}/></label>
       <label>Default model<input key={template} name="defaultModel" maxLength={240}
         defaultValue={entry?.defaultModel ?? ""} spellCheck={false} disabled={busy}/></label>
-      <SecretField disabled={busy}/>
+      <SecretField key={template + "-key"} label={entry?.custom ? "API key (if it needs one)" : "API key"} required={!entry?.custom} disabled={busy}/>
     </div>
+    {entry?.custom && <p className="pc-message">Plain http works for this machine, your local network and Tailscale names or addresses. After you save, open Factory → Worker models and select Discover models.</p>}
     {entry?.type === "anthropic" && <p className="pc-message">
       <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">Open Claude Console <ArrowUpRight size={14} aria-hidden="true"/></a>
       {" "}to sign in, create a developer API key, and paste it here.
@@ -102,7 +105,7 @@ export default function ProviderCredentials({ onChanged }) {
   async function update(path, body, method, message) {
     setError("");
     setNotice("");
-    if (body && !body.apiKey) {
+    if (body && !body.apiKey && !body.baseUrl) {
       setError("Enter an API key.");
       return;
     }
@@ -131,9 +134,9 @@ export default function ProviderCredentials({ onChanged }) {
   return <section className="pc-panel" aria-label="Provider credentials">
     <div className="pc-header">
       <span className="pc-mark"><KeyRound size={19} aria-hidden="true"/></span>
-      <div><h2>Provider credentials</h2><p>Manage API keys for this ProcessRig instance.</p></div>
+      <div><h2>API keys and model servers</h2><p>Add a provider key, or a LiteLLM or other local model server.</p></div>
       {data?.templates.length > 0 && editor !== "create" && <button type="button" className="primary pc-add" disabled={busy || loading}
-        onClick={() => select("create")}><Plus size={15}/> Add credential</button>}
+        onClick={() => select("create")}><Plus size={15}/> Add provider</button>}
     </div>
     {error && <p className="pc-error" role="alert"><CircleAlert size={16}/>{error}
       {!data && <button type="button" className="secondary" onClick={() => { setError(""); setLoading(true); reload(value => value + 1); }}>Retry</button>}
@@ -146,8 +149,8 @@ export default function ProviderCredentials({ onChanged }) {
       {data.connections.map(connection => <li key={connection.id}>
         <div className="pc-row">
           <span className="pc-connection-mark"><ShieldCheck size={17} aria-hidden="true"/></span>
-          <div className="pc-label"><strong>{connection.label || connection.id}</strong><small><code>{connection.id}</code>{connection.type}</small></div>
-          <small className={`pc-state${connection.configured ? " is-configured" : ""}`}>{connection.configured ? "Key configured" : "No key"}</small>
+          <div className="pc-label"><strong>{connection.label || connection.id}</strong><small><code>{connection.id}</code>{connection.baseUrl ?? connection.type}</small></div>
+          <small className={`pc-state${connection.configured ? " is-configured" : ""}`}>{connection.configured ? connection.baseUrl ? "Ready" : "Key configured" : "Unavailable"}</small>
           <div className="pc-actions">
             <button type="button" className="secondary" aria-label={`Rotate key for ${connection.id}`} disabled={busy || loading}
               onClick={() => select({ id: connection.id, action: "rotate" })}><RefreshCw size={14}/> Rotate</button>
@@ -161,9 +164,8 @@ export default function ProviderCredentials({ onChanged }) {
       </li>)}
     </ul> : data && !loading && <p className="pc-message">No API credential profiles saved here.</p>}
     <details className="pc-accounts">
-      <summary>Provider accounts and subscriptions</summary>
-      <p>For Claude, use a Console developer API key. Claude subscription sign-in runs in Anthropic’s clients.</p>
-      <p>For eligible ChatGPT plan inference, authorize with a supported OpenAI client and configure the resulting access token on the ProcessRig host.</p>
+      <summary>Billing and key help</summary>
+      <p>API keys bill per use, apart from any Claude or ChatGPT plan. To use a plan, connect the account above.</p>
       <div>{accountDocs.map(([label, url]) => <a key={url} href={url} target="_blank" rel="noreferrer">{label}<ArrowUpRight size={14} aria-hidden="true"/></a>)}</div>
     </details>
   </section>;

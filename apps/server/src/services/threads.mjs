@@ -21,7 +21,7 @@ import { checkpointWorkspace, exists, restoreWorkspace } from './stage-workspace
 import { createRunData } from '../../../../packages/run-data/src/index.mjs'
 import { executeBehaviorStage, readDataValue } from './behavior-stage.mjs'
 import { callConnections } from '../../../../packages/behaviors/src/connections.mjs'
-import { checkWorkspaceBindings, createWorkspaceRuntime, stageIsPrivate } from './workspace-runtime.mjs'
+import { checkWorkspaceBindings, createWorkspaceRuntime, stageIsPrivate, stageProviders } from './workspace-runtime.mjs'
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -600,7 +600,7 @@ export function createThreads(config, factories, store) {
             canRequestInput: chain.length === 1 && !thread.benchmark && (thread.stageInputs?.length ?? 0) < stageInputLimit,
             operatorInputs: thread.stageInputs?.filter(({ stageId }) => stageId === stage.id)
               .map(({ question, reason, response, attachments }) => ({ question, reason, response, attachments })),
-            reserveWrite, releaseWrite,
+            reserveWrite, releaseWrite, webProviders: stageProviders(stage, config),
             delegate: async (args, childSignal) => {
               if (!delegates.includes(args?.worker)) throw new Error('This worker cannot spawn the requested delegate')
               if (remaining <= 0) throw new Error('The task has reached its delegation limit')

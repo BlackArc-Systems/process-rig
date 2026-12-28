@@ -161,7 +161,7 @@ The container never has the network and never sees a secret. A behavior that nee
 
 By default any call that fails stops the stage. A request with `"allowNoAnswer": true` that gets no answer at all (a timeout, a refused connection, a DNS failure, an unreachable or offline host) gets `{"noAnswer": true, "reason": "timeout" | "refused" | "dns" | "unreachable"}` as its response instead, and the run phase decides what that means. An HTTP error status is an answer, so it still stops the stage, and so does a stage that is stopped while it waits. Use it for outside systems that may be asleep, such as a laptop.
 
-`secrets` lists names only. A missing secret stops the stage before the container starts.
+`secrets` lists names only, from **Settings → Secrets** or the host environment. A missing secret stops the stage before the container starts.
 
 ## Write effects
 

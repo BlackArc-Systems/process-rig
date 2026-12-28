@@ -19,12 +19,20 @@ export async function openModelAccounts({ dataDir, claudePath, onChanged }) {
   let pending = null
   let renewing = null
 
+  let writing = Promise.resolve()
+  function write(change) {
+    const task = writing.then(async () => {
+      const next = { ...record, ...change }
+      try { await file.save(next) }
+      catch { throw new ProviderCredentialError(503, 'Could not save the account connection') }
+      record = next
+    })
+    writing = task.catch(() => {})
+    return task
+  }
   async function save(change) {
-    const next = { ...record, ...change }
-    try { await file.save(next) }
-    catch { throw new ProviderCredentialError(503, 'Could not save the account connection') }
-    record = next
-    onChanged()
+    await write(change)
+    await onChanged()
   }
 
   // Renews the ChatGPT token when it is near its end. Refresh tokens work once, so callers share one renewal.
@@ -122,6 +130,10 @@ export async function openModelAccounts({ dataDir, claudePath, onChanged }) {
 
   return {
     profiles, status, startChatgpt, close: stopAttempt,
+    defaultProvider: () => record.defaultProvider,
+    async rememberDefault(id) {
+      if (id !== record.defaultProvider) await write({ defaultProvider: id })
+    },
     async finishChatgpt(callbackUrl) {
       let params
       try { params = new URL(String(callbackUrl).trim()).searchParams }

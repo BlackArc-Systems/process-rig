@@ -53,7 +53,7 @@ function readRecords(records = []) {
   return result
 }
 
-export async function openProviderCredentials(dataDir, modelConfig, onChanged = () => {}, accountProfiles = () => []) {
+export async function openProviderCredentials(dataDir, modelConfig, onChanged = () => {}, accounts = null) {
   modelConfig ??= { profiles: new Map(), roleModels: {}, roleProviders: {} }
   const profiles = modelConfig.profiles
   const baseProfiles = new Map(profiles)
@@ -83,12 +83,14 @@ export async function openProviderCredentials(dataDir, modelConfig, onChanged = 
       profiles.set(record.id, { ...template, id: record.id, label: record.label, baseUrl: record.baseUrl, apiKey: record.apiKey, configured: true, defaultModel, models })
       managed.add(record.id)
     }
-    for (const profile of accountProfiles()) {
+    for (const profile of accounts?.profiles() ?? []) {
       if (baseProfiles.has(profile.id)) continue
       profiles.set(profile.id, profile)
       managed.add(profile.id)
     }
-    modelConfig.defaultProvider = baseDefault ?? profiles.keys().next().value
+    // The host setting wins, then the remembered choice, so adding a provider never moves workers to it.
+    const remembered = accounts?.defaultProvider()
+    modelConfig.defaultProvider = baseDefault ?? (profiles.has(remembered) ? remembered : profiles.keys().next().value)
     onChanged(profiles.size ? modelConfig : null)
   }
   function publicConnection(record) {
@@ -122,6 +124,15 @@ export async function openProviderCredentials(dataDir, modelConfig, onChanged = 
     }
     records = next
     activate()
+    await accounts?.rememberDefault(modelConfig.defaultProvider)
+  }
+  function setDefault(id) {
+    return schedule(async () => {
+      if (baseDefault) throw new ProviderCredentialError(409, 'The default provider is set on the host')
+      if (typeof id !== 'string' || !profiles.has(id)) throw new ProviderCredentialError(404, 'Model provider not found')
+      await accounts?.rememberDefault(id)
+      activate()
+    })
   }
 
   function put(input) {
@@ -172,5 +183,6 @@ export async function openProviderCredentials(dataDir, modelConfig, onChanged = 
   }
 
   activate()
-  return { put, remove, list, refresh: activate }
+  return { put, remove, list, setDefault,
+    async refresh() { activate(); await accounts?.rememberDefault(modelConfig.defaultProvider) } }
 }

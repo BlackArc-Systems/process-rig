@@ -108,7 +108,7 @@ function turnSchema(names) {
 function turnInstructions(tools) {
   return ['The user message is a JSON list with the conversation so far. Write the next assistant turn.',
     tools.length
-      ? 'The tools below run outside this program, after your turn ends. You cannot call them directly and must not try. To use them, list the calls in tool_calls, each with a name and with arguments as JSON text. The results arrive in the next conversation as messages with role "tool". When you have what you need, leave tool_calls empty and put the full answer in content.\n\nTools:\n' +
+      ? 'StructuredOutput is the only function you can call here, and you call it once. The outside tools below are not functions: you request one by adding an entry to the tool_calls list of StructuredOutput, with its name and with its arguments as JSON text. The host runs the requests after your turn, and the results come back in the conversation as messages with role "tool". When you have what you need, leave tool_calls empty and put the full answer in content. Never mention this format in content.\n\nOutside tools:\n' +
         tools.map(({ function: tool }) => JSON.stringify({ name: tool.name, description: tool.description, parameters: tool.parameters })).join('\n')
       : 'Put the full answer in content.'].join('\n\n')
 }

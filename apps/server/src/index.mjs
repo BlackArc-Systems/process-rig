@@ -12,6 +12,7 @@ import { createServer } from 'node:http'
 import { basename, extname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { publicProviders, resolveModel, safeCatalog, validModelId } from '../../../packages/model-providers/src/config.mjs'
+import { canResearch } from '../../../packages/model-providers/src/web.mjs'
 import { discoverModels } from '../../../packages/model-providers/src/index.mjs'
 import { createComposioAuthLink, listComposioAccounts, composioReadTools, composioWriteTools } from '../../../packages/composio/src/index.mjs'
 import { openRunStore } from '../../../packages/run-store/src/index.mjs'
@@ -184,6 +185,7 @@ function factorySummary(definition, config, factoryId) {
     verification: Boolean(config.remoteRunner || config.runnerImage || definition.runners?.some((runner) => !runnerUnavailable(runner, config))),
     runner: config.remoteRunner ? 'remote' : config.runnerImage || definition.runners?.some((runner) => !runnerUnavailable(runner, config)) ? 'local' : null,
     availableHttpTools: [...(config.httpTools?.keys() ?? [])],
+    webResearch: canResearch(config.model),
     composioConfigured: Boolean(config.composio),
     composioTools: composioReadTools,
   }
@@ -201,7 +203,7 @@ export async function startServer(config = readConfig()) {
     secrets = await openSecrets(config.dataDir, config.secrets ??= createSecrets())
     factories = await openFactories(config.dataDir, config.factoryDir, join(root, 'factories/minimal'), config.sharedSources, config.codingTemplateDir)
     accounts = await openModelAccounts({ dataDir: config.dataDir, claudePath: config.claudePath, onChanged: () => credentials.refresh() })
-    credentials = await openProviderCredentials(config.dataDir, config.model, (model) => { config.model = model }, accounts.profiles)
+    credentials = await openProviderCredentials(config.dataDir, config.model, (model) => { config.model = model }, accounts)
     integrations = await openIntegrationSettings(config)
   }
   catch (error) { store.close(); throw error }
@@ -415,6 +417,10 @@ export async function startServer(config = readConfig()) {
       if (chatgpt && method === 'PUT') return json(response, 200, await accounts.finishChatgpt((await readBody(request)).callbackUrl))
     }
     if (pathname === apiPrefix + '/providers' && method === 'GET') return json(response, 200, publicProviders(config.model))
+    if (pathname === apiPrefix + '/providers/default' && method === 'PUT') {
+      await credentials.setDefault((await readBody(request)).id)
+      return json(response, 200, publicProviders(config.model))
+    }
     const discovery = /^\/api\/v1\/providers\/([a-z][a-z0-9-]{0,39})\/discover$/.exec(pathname)
     if (discovery && method === 'POST') {
       await readBody(request)

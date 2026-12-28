@@ -8,7 +8,7 @@ This guide is for the person who runs ProcessRig. It covers setup, models, verif
 ## On this page
 
 - **Get running:** [Start the application](#start-the-application) · [Navigate the workspace](#navigate-the-workspace)
-- **Models:** [Configure model-backed work](#configure-model-backed-work) · [Choose an adapter](#choose-an-adapter) · [Assign models to workers](#assign-models-to-workers) · [Manage API credentials in Studio](#manage-api-credentials-in-studio) · [ChatGPT plan token](#use-an-authorized-chatgpt-plan-token)
+- **Models:** [Configure model-backed work](#configure-model-backed-work) · [Choose an adapter](#choose-an-adapter) · [Assign models to workers](#assign-models-to-workers) · [Manage API credentials in Studio](#manage-api-credentials-in-studio) · [Claude and ChatGPT accounts](#connect-your-claude-or-chatgpt-account) · [ChatGPT plan token](#use-an-authorized-chatgpt-plan-token)
 - **Host setup:** [Register repositories](#register-repositories) · [Environment variables](#environment-variables) · [Verification runner](#verification-runner) · [Access and data](#access-and-data)
 - **Factories:** [Create and edit factories](#create-and-edit-factories) · [Workers and specifications](#create-a-worker-or-attach-a-specification) · [Review drafts](#review-and-revise-a-draft) · [Input and retries](#respond-to-a-worker-or-retry-a-stage) · [Scope](#set-factory-and-worker-scope) · [Files and deliverables](#intake-files-and-deliverables)
 - **Connections and tools:** [Connect Composio](#connect-composio) · [Quote intake by email](#use-composio-email-for-quote-intake) · [HTTP tools](#register-an-http-tool) · [MCP servers](#connect-an-mcp-server-directly)
@@ -72,7 +72,7 @@ In **Blueprint**, expand nested scopes to see their stages and transitions toget
 
 Factory revisions are saved source snapshots. Restoring one updates the active definition and scheduler configuration. Existing threads retain their pinned definitions. For factories managed on disk, use the host checkout to manage history.
 
-**Settings** manages instance-wide **Provider credentials**, **Composio**, and **GitHub**. Worker assignments, tool bindings, and the delivery policy belong to the factory definition.
+**Settings** manages instance-wide **Model providers**, **Secrets**, **Composio**, and **GitHub**. Worker assignments, tool bindings, and the delivery policy belong to the factory definition.
 
 ## Configure model-backed work
 
@@ -156,7 +156,7 @@ An unqualified worker uses the role provider or the default profile. It then res
 
 Open **Factory → Worker models** to inspect worker assignments and use **Discover models**. The catalog starts with the profile's optional `models` list and `defaultModel`. In an editable factory, **Assign model** saves the selected worker, provider, and model as a new factory revision.
 
-The control plane defines provider profiles, and **Settings → Provider credentials** manages API keys for eligible profile templates. New threads pin their resolved provider, model, and endpoint identity.
+The control plane defines provider profiles, and **Settings → Model providers** manages API keys for eligible profile templates. New threads pin their resolved provider, model, and endpoint identity.
 
 #### Single-endpoint setups
 
@@ -166,9 +166,9 @@ Single-endpoint setups can continue to use `BSF_MODEL_BASE_URL`, `BSF_MODEL_API_
 
 ### Manage API credentials in Studio
 
-1. Open **Settings → Provider credentials**.
-2. Select **Add credential**.
-3. Choose OpenAI, Anthropic, or Gemini, and enter your provider API key.
+1. Open **Settings → Model providers**.
+2. Select **Add provider**.
+3. Choose OpenAI, Anthropic, or Gemini, and enter your provider API key. For LiteLLM, Ollama, vLLM or another OpenAI-compatible server, choose **LiteLLM or other OpenAI-compatible server** and enter its address, such as `http://my-server:4000`. The key is optional.
 4. Review the default model ID and change it if your account uses another model.
 5. Use **Discover models** to verify provider access.
 
@@ -181,8 +181,17 @@ Billing and key help: [OpenAI API billing](https://help.openai.com/en/articles/9
 
 For a connection based on a server-configured template, removing that template or changing its endpoint deactivates the connection until its configuration is restored or updated.
 
-> [!NOTE]
-> For Claude, sign in to the Claude Console, create a developer API key, and paste that key into the Anthropic profile. Claude subscription authorization stays in Anthropic's own clients. [Claude Console API keys](https://platform.claude.com/settings/keys) · [Anthropic authentication policy](https://code.claude.com/docs/en/legal-and-compliance)
+A server address needs HTTPS, except on this machine, a private network or a Tailscale name or address. An address with no path gets `/v1`.
+
+The first provider you add becomes the default. A later one does not replace it. To change it, use **Make default** in **Factory → Worker models**.
+
+### Connect your Claude or ChatGPT account
+
+For an instance that only you use, open **Settings → Model providers → Your accounts**.
+
+**Claude.** Install Claude Code on the host, run `claude auth login`, then select **Connect Claude**. ProcessRig runs the official, unmodified program for each model turn, with the program's own tools, settings and memory off. It never sees your sign-in. Host `ANTHROPIC_*` variables are not passed on, so a turn uses the signed-in account and not an API key. Set `BSF_CLAUDE_PATH` if the program is not on the service path. The account must belong to the person who uses this instance. [Anthropic policy](https://code.claude.com/docs/en/legal-and-compliance)
+
+**ChatGPT.** Select **Continue with ChatGPT** and finish in the tab that opens. If ProcessRig runs on another machine, the last page does not load there. Copy its full address and paste it into the form. Tokens are encrypted in `model-accounts.json` under `BSF_DATA_DIR`, and ProcessRig renews them. [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source)
 
 ### Use an authorized ChatGPT plan token
 
@@ -259,6 +268,7 @@ The bundled definition uses `auto`, which resolves to the profile's default when
 | Variable | Purpose | Default |
 | --- | --- | --- |
 | `BSF_COMPOSIO_API_KEY` | Fallback Composio project API key for configured tools | Unset |
+| `BSF_CLAUDE_PATH` | Path of the Claude Code program for a connected Claude account | `~/.local/bin/claude`, then `claude` |
 | `BSF_HTTP_TOOLS` | JSON registry of HTTP tools factories can bind | `{}` |
 | `BSF_MCP_SERVERS` | JSON registry of approved MCP endpoints and exact tool names | `{}` |
 | `BSF_EVENT_SOURCES` | JSON registry of HTTP feeds and Jira Cloud searches | `{}` |
@@ -569,6 +579,36 @@ A worker without a level keeps its earlier file and MCP access and cannot use Co
 
 The quoting example includes a read-only ERP tool registration, a sample request and response, and the pricing worker's reference sheet. [Quoting factory integration example](../factories/examples/quoting/README.md)
 
+## Share secrets with tools
+
+Open **Settings → Secrets**, select **Add line**, and enter a key and a value. Every factory on the instance shares the list. Values are encrypted in `secrets.json` under `BSF_DATA_DIR`, and no screen or worker can read them back.
+
+| Where | How to name the secret |
+| --- | --- |
+| HTTP tool, MCP server or event source, as a bearer token | `"tokenEnv": "MY_KEY"` |
+| Any other HTTP tool header | `"headers": {"X-Api-Key": "{{secrets.MY_KEY}}"}` |
+| Webhook | `BSF_WEBHOOK_SECRETS='{"intake":"MY_KEY"}'` (at least 24 characters) |
+| Behavior that needs a secret to exist | `secrets: [MY_KEY]` in `behavior.yaml` |
+
+A saved secret wins over a host environment variable with the same name. A change works on the next call, with no restart. If a secret is missing, the server still starts, and the call that needs it says which one to add. Keys use capital letters, numbers and underscores. `BSF_` names are reserved. Model provider keys stay under **Model providers**.
+
+## Give workers web research
+
+Two worker tools use the hosted search of a connected Claude, ChatGPT, OpenAI, Anthropic or Gemini provider:
+
+| Tool | What it does |
+| --- | --- |
+| `web_search` | Searches the web and returns an answer with its source addresses |
+| `web_fetch` | Opens one public HTTPS page and answers a question about it |
+
+They are off by default. In **Factory → Tools & skills → Web research**, select the workers that may use them, or add both names to `x-blackarc.tools`.
+
+- A worker on a local model can use them too. Its question goes to a connected provider, and only the answer comes back.
+- The worker's own provider is used first, if it can search. Next come signed-in accounts, then API keys.
+- A factory or worker network policy turns `web_search` off, because a search can reach any site. `web_fetch` then opens only the hosts that the policy allows.
+- A stage on a workspace with a `providers` limit uses only those providers.
+- The question leaves this machine. The trace records the provider, the number of sources and the tokens, not the question.
+
 ## Register an HTTP tool
 
 Use `BSF_HTTP_TOOLS` to register fixed HTTPS or loopback HTTP endpoints on the control plane. Each entry defines:
@@ -578,7 +618,8 @@ Use `BSF_HTTP_TOOLS` to register fixed HTTPS or loopback HTTP endpoints on the c
 | `url` | The endpoint URL |
 | `description` | A description for the worker |
 | `parameters` | A JSON Schema describing its argument object |
-| `tokenEnv` | The name of an environment variable, if the endpoint requires a bearer credential |
+| `tokenEnv` | The name of a [secret](#share-secrets-with-tools) or environment variable, if the endpoint requires a bearer credential |
+| `headers` | Other fixed headers. Write a secret as `{{secrets.NAME}}` |
 
 The control plane validates arguments, sends a JSON POST, and returns the bounded JSON response to the worker.
 
@@ -586,7 +627,7 @@ The control plane validates arguments, sends a JSON POST, and returns the bounde
 BSF_HTTP_TOOLS='{"quote_lookup":{"url":"http://127.0.0.1:7900/quote","description":"Look up a quote by ID","parameters":{"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false},"tokenEnv":"QUOTE_LOOKUP_TOKEN"}}'
 ```
 
-Set `QUOTE_LOOKUP_TOKEN` in the service environment for this example, then bind the tool in each factory that should use it. Workers see the registered tool as `http_quote_lookup`.
+Add `QUOTE_LOOKUP_TOKEN` in **Settings → Secrets** for this example, then bind the tool in each factory that should use it. Workers see the registered tool as `http_quote_lookup`.
 
 ```yaml
 x-blackarc:
@@ -601,7 +642,7 @@ Register a Streamable HTTP endpoint and its exact approved tool names in `BSF_MC
 BSF_MCP_SERVERS='{"quotes":{"url":"http://127.0.0.1:7901/mcp","tokenEnv":"QUOTE_MCP_TOKEN","tools":["quote_lookup"]}}'
 ```
 
-Set `QUOTE_MCP_TOKEN` in the service environment for this example. In **Factory → Tools & skills**, use **MCP connections** to select which host-approved tools the editable factory can use and save the bindings. The same bindings are available in YAML:
+Add `QUOTE_MCP_TOKEN` in **Settings → Secrets** for this example. In **Factory → Tools & skills**, use **MCP connections** to select which host-approved tools the editable factory can use and save the bindings. The same bindings are available in YAML:
 
 ```yaml
 x-blackarc:

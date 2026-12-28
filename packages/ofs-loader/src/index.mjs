@@ -2,6 +2,7 @@ import { normalizeLifecycleHooks } from '../../automation/src/lifecycle.mjs';
 import { normalizeMcpBindings } from '../../mcp-tools/src/index.mjs';
 import { normalizeSchedules, normalizePoll } from '../../automation/src/index.mjs';
 import { providerId } from '../../model-providers/src/config.mjs';
+import { webToolNames } from '../../model-providers/src/web.mjs';
 import { normalizeHttpToolIds } from '../../http-tools/src/index.mjs';
 import { normalizeComposioBindings } from '../../composio/src/index.mjs';
 import { componentName, normalizeRunner, normalizeWebhook, normalizeNetwork } from '../../factory-policy/src/index.mjs';
@@ -179,7 +180,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
   }
   const workspaceTools = ['list_files', 'read_file', 'write_file', 'delete_file', 'verify'];
   const runnerTools = normalizeRunnerTools(extension.runnerTools);
-  const allowedTools = [...workspaceTools, 'read_diff', ...workspaceToolNames, ...runnerTools.map(({ name }) => name)];
+  const allowedTools = [...workspaceTools, 'read_diff', ...webToolNames, ...workspaceToolNames, ...runnerTools.map(({ name }) => name)];
   const workspaces = await compileWorkspaces(extension.workspaces, { read, parseYaml });
   if (extension.githubDelivery !== undefined && !['manual', 'automatic'].includes(extension.githubDelivery)) {
     throw new Error('factory.yaml: x-blackarc.githubDelivery must be manual or automatic');

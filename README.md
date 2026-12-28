@@ -25,7 +25,7 @@ AI agents can write code fast. The hard part is trusting what they write. Proces
 - **Spec before code.** A planning worker drafts an [OpenSpec](https://github.com/Fission-AI/OpenSpec) proposal, design, tasks, and requirements. Nothing gets built until you approve it.
 - **You hold the gate.** Edit the draft, request changes, or approve. Every revision is versioned and every decision is recorded.
 - **Verified, not vibed.** Changes happen in an isolated Git workspace. Checks run in a Docker container with no network access.
-- **Your models, your box.** Use OpenAI, Anthropic, Gemini, an eligible ChatGPT plan, or any OpenAI-compatible endpoint, including local models. Mix them per worker.
+- **Your models, your box.** Use OpenAI, Anthropic, Gemini, your own Claude or ChatGPT account, or any OpenAI-compatible endpoint, including local models. Mix them per worker.
 - **Workflows are files.** A factory is a folder of YAML and Markdown that follows the open [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec). Review it, version it, and share it like code.
 - **One process, one folder.** A single Node.js control plane and one local SQLite data directory. No cluster, no vendor cloud.
 
@@ -292,9 +292,9 @@ Per-user identity and SSO are not part of this release. Report vulnerabilities t
 
 ## Run and deploy
 
-Use hosted or local models, scheduled event intake, approved tools, and optional Docker verification. A completed approved change can be delivered as a draft pull request for an opted-in GitHub project. Eligible ChatGPT plan inference uses an externally authorized access token provisioned on the host. [ChatGPT plan setup](docs/operations.md#use-an-authorized-chatgpt-plan-token)
+Use hosted or local models, scheduled event intake, approved tools, and optional Docker verification. A completed approved change can be delivered as a draft pull request for an opted-in GitHub project. Your own Claude or ChatGPT account can be connected in Settings, and workers can use it for web research. [Account setup](docs/operations.md#connect-your-claude-or-chatgpt-account)
 
-In **Factory**, open **Automations** to schedule work, **Tools & skills** to see its capabilities, and **Runtime** to check configuration. **Settings** holds shared provider credentials, the Composio project key, and the GitHub access token and project destinations. [Operations](docs/operations.md#navigate-the-workspace)
+In **Factory**, open **Automations** to schedule work, **Tools & skills** to see its capabilities, and **Runtime** to check configuration. **Settings** holds model providers, shared secrets, the Composio project key, and the GitHub access token and project destinations. [Operations](docs/operations.md#navigate-the-workspace)
 
 | Variable | Default | Purpose |
 | --- | --- | --- |

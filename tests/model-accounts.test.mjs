@@ -248,3 +248,31 @@ test('plain HTTP is allowed only on this machine, a private network or a tailnet
     assert.equal(plainHttpAllowed(host), false, host)
   }
 })
+
+test('a new provider does not take over as the default, and the choice survives a restart', async (t) => {
+  const claude = await claudeStub(t, [])
+  const dir = await mkdtemp(join(tmpdir(), 'bsf-default-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const run = async (use) => {
+    const app = await startServer(readConfig({ BSF_DATA_DIR: dir, BSF_PORT: '0', BSF_CLAUDE_PATH: claude.path }))
+    const call = async (path, method = 'GET', body) => (await fetch('http://127.0.0.1:' + app.server.address().port + '/api/v1' + path,
+      { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) })).json()
+    const current = async () => (await call('/providers')).defaultProvider
+    try { await use(call, current) } finally { await app.close() }
+  }
+  await run(async (call, current) => {
+    await call('/model-accounts/claude', 'POST', {})
+    await call('/provider-credentials', 'POST', { id: 'dgx', template: 'builtin-compatible', baseUrl: 'http://dgx:4000', defaultModel: 'm' })
+    assert.equal(await current(), 'claude-account')
+  })
+  await run(async (call, current) => {
+    assert.equal(await current(), 'claude-account')
+    assert.match((await call('/providers/default', 'PUT', { id: 'missing' })).error, /not found/)
+    assert.equal((await call('/providers/default', 'PUT', { id: 'dgx' })).defaultProvider, 'dgx')
+  })
+  await run(async (call, current) => {
+    assert.equal(await current(), 'dgx')
+    await call('/provider-credentials/dgx', 'DELETE')
+    assert.equal(await current(), 'claude-account')
+  })
+})
