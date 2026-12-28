@@ -31,10 +31,10 @@ function fields(value, questions) {
     if (isObject(item)) return ["**" + words(key) + "**", ...fields(item, questions)];
     if (!Array.isArray(item)) return ["**" + words(key) + ":** " + plain(item)];
     if (item.every((entry) => isObject(entry) && entry.question)) return item.flatMap(question);
-    if (item.every((entry) => isObject(entry) && entry.answer !== undefined)) return item.flatMap((entry) => answer(entry, questions));
+    if (item.every((entry) => isObject(entry) && entry.id && entry.answer !== undefined)) return item.flatMap((entry) => answer(entry, questions));
     if (item.every(isObject)) {
       return ["**" + words(key) + "**", ...item.flatMap((entry, index) => {
-        const name = ["title", "name", "id"].find((field) => entry[field]);
+        const name = ["title", "name", "id", "category"].find((field) => entry[field]);
         const { [name]: title, ...rest } = entry;
         return ["### " + line(title ?? index + 1), ...fields(rest, questions)];
       })];

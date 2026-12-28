@@ -23,6 +23,13 @@ test('any other typed result reads as labelled fields', () => {
   assert.equal(typedMarkdown('{"findings":[{"title":"Missing test","severity":"high"}]}'), '**Findings**\n\n### Missing test\n\n**Severity:** high')
 })
 
+test('rules applied without a question keep their name and source, and skipped topics their name', () => {
+  const value = { autoApplied: [{ category: 'Security', name: 'Check the type', answer: 'Server checks it.', citation: 'OWASP' }],
+    notApplicable: [{ category: 'Performance', reason: 'One file.' }] }
+  assert.equal(typedMarkdown(JSON.stringify(value)), ['**Auto applied**', '### Check the type', '**Category:** Security', '**Answer:** Server checks it.',
+    '**Citation:** OWASP', '**Not applicable**', '### Performance', '**Reason:** One file.'].join('\n\n'))
+})
+
 test('plain text and broken JSON stay as they are', () => {
   for (const text of ['Done.', '{"a":', '[1]', '5', '']) assert.equal(typedMarkdown(text), text)
 })
