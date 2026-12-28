@@ -11,7 +11,8 @@ import { defaultModelIdleMinutes, idleWatch } from './idle.mjs'
 
 const passedOn = ['HOME', 'PATH', 'USER', 'LOGNAME', 'LANG', 'TMPDIR', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_OAUTH_TOKEN', 'XDG_CONFIG_HOME', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS']
 const signInHelp = 'Sign in to Claude on this host: run "claude auth login"'
-const maxOutput = 16 * 1024 * 1024
+// The guard is on one line. The stream repeats the answer in small events, so its total grows far past the answer.
+const maxLine = 16 * 1024 * 1024
 
 export const claudeModels = ['sonnet', 'opus', 'haiku', 'fable']
 
@@ -53,15 +54,13 @@ export async function runClaude({ command, model, system, input, schema, tools =
     await new Promise((resolve, reject) => {
       const child = spawn(command, args, { cwd: directory, env: environment(), stdio: ['pipe', 'pipe', 'ignore'], signal: watch.signal })
       let buffer = ''
-      let size = 0
       child.on('error', (error) => reject(error.code === 'ENOENT' ? new Error('Install Claude Code on this host to use the Claude account') : error))
       child.stdin.on('error', () => {})
       child.stdin.end(input)
       child.stdout.setEncoding('utf8')
       child.stdout.on('data', (chunk) => {
         watch.touch()
-        size += chunk.length
-        if (size > maxOutput) { child.kill(); return reject(new Error('The Claude response exceeded its size limit')) }
+        if (buffer.length + chunk.length > maxLine) { child.kill(); return reject(new Error('The Claude response exceeded its size limit')) }
         const lines = (buffer + chunk).split('\n')
         buffer = lines.pop()
         for (const line of lines) {
@@ -80,6 +79,7 @@ export async function runClaude({ command, model, system, input, schema, tools =
     if (result.is_error) {
       const text = String(result.result ?? '')
       if (/log ?in|authenticat|oauth/i.test(text)) throw new Error(signInHelp)
+      if (/too long|context (?:window|length)/i.test(text)) throw new Error("The conversation is longer than the model's context window")
       if (/limit/i.test(text)) throw new Error('The Claude account reached its usage limit')
       throw new Error('Claude Code did not complete the request')
     }
@@ -100,7 +100,7 @@ function usageOf(usage) {
 function turnSchema(names) {
   return { type: 'object', additionalProperties: false, required: ['content', ...(names.length ? ['tool_calls'] : [])], properties: {
     content: { type: 'string' },
-    ...(names.length && { tool_calls: { type: 'array', maxItems: 12, items: { type: 'object', additionalProperties: false, required: ['name', 'arguments'],
+    ...(names.length && { tool_calls: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'arguments'],
       properties: { name: { type: 'string', enum: names }, arguments: { type: 'string', description: 'The arguments as a JSON object, in text form' } } } } }),
   } }
 }

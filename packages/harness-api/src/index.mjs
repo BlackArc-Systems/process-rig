@@ -252,9 +252,10 @@ export async function runWorker({ config, worker, stage, thread, repo, attachedR
       }
       const { profile, model } = selected
       const redact = (value) => profile.apiKey ? value.replaceAll(profile.apiKey, '[redacted]') : value
-      for (let round = 0; round < 25; round += 1) {
+      // No cap on rounds or conversation size: a large job ends when the worker finishes, on cancel, on a time limit
+      // the factory or host set, or when the model refuses a conversation longer than its context window.
+      for (;;) {
         deadline.throwIfAborted()
-        if (Buffer.byteLength(JSON.stringify(messages)) > 512 * 1024) throw new Error('Worker exceeded its context budget')
         const started = performance.now()
         let response
         try {
@@ -275,9 +276,9 @@ export async function runWorker({ config, worker, stage, thread, repo, attachedR
             continue
           }
           if (typeof response.content !== 'string' || !response.content.trim()) throw new Error('Model returned empty output')
-          return redact(response.content).slice(0, 32_000)
+          return redact(response.content)
         }
-        if (!Array.isArray(response.tool_calls) || response.tool_calls.length > 12) throw new Error('Model returned an invalid tool call batch')
+        if (!Array.isArray(response.tool_calls)) throw new Error('Model returned an invalid tool call batch')
         const calls = response.tool_calls.map(({ id, function: call }) => {
           if (typeof id !== 'string' || typeof call?.name !== 'string' || typeof call.arguments !== 'string') {
             throw new Error('Model returned an invalid tool call')
@@ -391,7 +392,6 @@ export async function runWorker({ config, worker, stage, thread, repo, attachedR
           messages.push({ role: 'tool', tool_call_id: id, content })
         }
       }
-      throw new Error('Worker exceeded its model call limit')
     } finally { await mcp.close() }
   } finally { limit.clear() }
 }

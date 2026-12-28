@@ -2,6 +2,7 @@ import { defaultModelIdleMinutes, idleWatch, watchedBody } from './idle.mjs'
 
 const endpoint = 'https://api.openai.com/v1'
 const namespace = 'blackarc'
+const maxEvent = 16 * 1024 * 1024
 const planTurn = Symbol.for('blackarc.chatgptPlanTurn')
 const supportedItems = new Set(['message', 'function_call', 'reasoning'])
 
@@ -17,7 +18,6 @@ async function request(profile, path, signal, fetchImpl, body, watch) {
   }
   const deadline = watch ? watch.signal : signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000)
   const payload = body && JSON.stringify(body)
-  if (payload && Buffer.byteLength(payload) > 2 * 1024 * 1024) throw new Error('Model request exceeded its size limit')
   let response
   try {
     response = await fetchImpl(endpoint + path, {
@@ -117,13 +117,12 @@ async function completedResponse(response, watch) {
     throw new Error('ChatGPT plan API did not return a response stream')
   }
   const decoder = new TextDecoder()
-  let bytes = 0
   let buffer = ''
   let fields = []
   for await (const chunk of watchedBody(response.body, watch)) {
-    bytes += chunk.byteLength
-    if (bytes > 2 * 1024 * 1024) throw new Error('ChatGPT plan response stream exceeded its size limit')
     buffer += decoder.decode(chunk, { stream: true })
+    // The guard is on one event. The stream repeats the answer in small events, so its total grows far past the answer.
+    if (buffer.length > maxEvent) throw new Error('ChatGPT plan response event exceeded its size limit')
     for (let nextLine = buffer.search(/[\r\n]/); nextLine !== -1; nextLine = buffer.search(/[\r\n]/)) {
       const terminator = buffer[nextLine]
       if (terminator === '\r' && nextLine === buffer.length - 1) break

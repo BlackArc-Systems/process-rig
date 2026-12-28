@@ -27,6 +27,7 @@ What changed in each release, newest first.
 - **Skill stacks.** A worker can load an exported skill stack in a fixed order, checked by digest. [Skill stacks](skill-stacks.md)
 - **Studio.** Code badges on behavior stages, behavior rows with input and output in the trace.
 - **No stage time limit by default.** A worker stage used to stop after 5 minutes. Now it runs until it finishes or you cancel it. To set a limit, use `x-blackarc.timeoutMinutes` on the stage or the worker, or `BSF_WORKER_TIMEOUT_MINUTES` on the host. The most specific one wins, and `0` means no limit. Studio shows the limit in the stage details.
+- **No fixed cap on a worker's work.** A stage used to fail after 25 model calls, at 512 KB of conversation, or when one turn asked for more than 12 tools, and its final answer was cut at 32,000 characters. These caps are gone, so a worker can read a large codebase. A stage ends when the worker finishes, when you cancel it, at a time limit you set, or when the conversation is longer than the model's context window. Long streamed answers from Claude and ChatGPT accounts are no longer cut off.
 - **Model idle timeout.** One model request that sends no data for 10 minutes now fails (`BSF_MODEL_IDLE_TIMEOUT_MINUTES`). The timer restarts on every chunk, so a long streaming answer is never cut. ChatGPT plan answers no longer stop at 2 minutes.
 - **Secrets.** Settings has one encrypted list of keys and values that every factory's tools share by name. [Secrets](operations.md#share-secrets-with-tools)
 - **Your accounts and model servers.** Connect your own Claude or ChatGPT account, or add a LiteLLM or other compatible server by address. [Accounts](operations.md#connect-your-claude-or-chatgpt-account)
@@ -37,6 +38,7 @@ What changed in each release, newest first.
 ### Upgrade notes
 
 - Nothing changes for a factory that does not use the new keys, except that worker stages no longer stop at 5 minutes. To keep a cap, set `BSF_WORKER_TIMEOUT_MINUTES=5`.
+- A worker that never finishes is no longer stopped after 25 model calls. To bound unattended runs, set `BSF_WORKER_TIMEOUT_MINUTES` or `x-blackarc.timeoutMinutes`.
 - A missing `tokenEnv` or webhook secret no longer stops the server at startup. The call that needs it fails and names the secret.
 - To run behaviors for real, build the runner image and add it to `BSF_BEHAVIOR_RUNNERS` and `BSF_RUNNER_IMAGES`. [Run a behavior on the host](behaviors.md#run-a-behavior-on-the-host)
 - To use shared behaviors, register the Git source in `BSF_OFS_SHARED_SOURCES`.
