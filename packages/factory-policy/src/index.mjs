@@ -16,16 +16,26 @@ export function readRunnerImages(env) {
   return new Set(images)
 }
 
-export function readWebhookSecrets(env) {
+const webhookSecret = /^[\x21-\x7e]{24,4096}$/
+
+// With a live secrets lookup, a webhook whose secret is missing or too short reads as not configured.
+export function readWebhookSecrets(env, secrets) {
   const bindings = JSON.parse(env.BSF_WEBHOOK_SECRETS || '{}')
   if (!bindings || typeof bindings !== 'object' || Array.isArray(bindings) || Object.keys(bindings).length > 64) {
     throw new Error('BSF_WEBHOOK_SECRETS must map secret names to host environment variables')
   }
-  return new Map(Object.entries(bindings).map(([name, key]) => {
+  const entries = Object.entries(bindings).map(([name, key]) => {
     if (!/^[A-Za-z_][A-Za-z0-9_-]{0,127}$/.test(name) || !/^[A-Z_][A-Z0-9_]{0,127}$/.test(key) ||
-        !/^[\x21-\x7e]{24,4096}$/.test(env[key] ?? '')) throw new Error('An invalid or missing webhook secret is configured')
-    return [name, env[key]]
-  }))
+        (!secrets && !webhookSecret.test(env[key] ?? ''))) throw new Error('An invalid or missing webhook secret is configured')
+    return [name, key]
+  })
+  if (!secrets) return new Map(entries.map(([name, key]) => [name, env[key]]))
+  const keys = new Map(entries)
+  const get = (name) => {
+    const value = keys.has(name) ? secrets.get(keys.get(name)) : undefined
+    return webhookSecret.test(value ?? '') ? value : undefined
+  }
+  return { get, has: (name) => get(name) !== undefined, values: () => [...keys.keys()].map(get).filter(Boolean) }
 }
 
 export function normalizeRunner(id, data) {

@@ -13,6 +13,7 @@ import { readSharedRegistrations } from '../../../packages/ofs-loader/src/shared
 import { readRepositoryBindings } from '../../../packages/factory-policy/src/repositories.mjs'
 import { readWebhookSecrets, readRunnerImages } from '../../../packages/factory-policy/src/index.mjs'
 import { readBehaviorRunners } from '../../../packages/sandbox/src/behavior.mjs'
+import { createSecrets } from '../../../packages/secrets/src/index.mjs'
 import { readWorkspaces } from '../../../packages/workspaces/src/index.mjs'
 
 export const root = fileURLToPath(new URL('../../../', import.meta.url))
@@ -52,14 +53,15 @@ export function readConfig(env = process.env) {
   }
   const githubDefaults = readGitHubConfig(env, projects, { allowIncomplete: true })
   const dataDir = resolve(env.BSF_DATA_DIR || '.blackarc')
+  const secrets = createSecrets(env)
   return {
-    behaviorRunners: readBehaviorRunners(env), hostSecret: (name) => typeof env[name] === 'string' && env[name].length > 0,
+    behaviorRunners: readBehaviorRunners(env), secrets, hostSecret: (name) => Boolean(secrets.get(name)),
     runnerImage, runnerImages: readRunnerImages(env), remoteRunner: remoteRunnerConfig(env),
-    webhookSecrets: readWebhookSecrets(env), hookDirectories: readHookDirectories(env), repositoryBindings: readRepositoryBindings(env, projects),
+    webhookSecrets: readWebhookSecrets(env, secrets), hookDirectories: readHookDirectories(env), repositoryBindings: readRepositoryBindings(env, projects),
     sharedSources: readSharedRegistrations(env),
-    parallelism, mcp: readMcpConfig(env),
-    eventSources: readEventSourceConfig(env),
-    httpTools: readHttpTools(env),
+    parallelism, mcp: readMcpConfig(env, secrets),
+    eventSources: readEventSourceConfig(env, secrets),
+    httpTools: readHttpTools(env, secrets),
     composio: env.BSF_COMPOSIO_API_KEY ? { apiKey: env.BSF_COMPOSIO_API_KEY } : null,
     githubDefaults,
     github: githubDefaults.token && githubDefaults.destinations.size ? githubDefaults : null,

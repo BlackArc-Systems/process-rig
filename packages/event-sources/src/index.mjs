@@ -51,6 +51,12 @@ function selectors(record, jira = false) {
   }
 }
 
+function checkName(name) {
+  if (name !== undefined && (typeof name !== 'string' || !envKey.test(name))) {
+    throw new Error('An event source references an invalid or missing server credential')
+  }
+}
+
 function envValue(env, name) {
   if (name === undefined) return ''
   if (typeof name !== 'string' || !envKey.test(name) || typeof env[name] !== 'string' ||
@@ -60,7 +66,7 @@ function envValue(env, name) {
   return env[name]
 }
 
-export function readEventSourceConfig(env) {
+export function readEventSourceConfig(env, secrets) {
   let raw
   try {
     raw = JSON.parse(env.BSF_EVENT_SOURCES || '{}')
@@ -77,20 +83,29 @@ export function readEventSourceConfig(env) {
     const allowed = ['type', 'url', 'tokenEnv', 'revisionPath',
       ...(jira ? ['jql', 'emailEnv'] : ['itemsPath', 'idPath', 'titlePath', 'promptPath', 'contextPath'])]
     if (Object.keys(record).some((key) => !allowed.includes(key))) throw new Error('Event source profile has unsupported fields')
-    const token = envValue(env, record.tokenEnv)
-    const email = jira ? envValue(env, record.emailEnv) : ''
-    if (email && (!token || email.includes(':'))) throw new Error('Jira basic authentication requires both email and token')
+    checkName(record.tokenEnv)
+    checkName(record.emailEnv)
+    if (record.emailEnv && !record.tokenEnv) throw new Error('Jira basic authentication requires both email and token')
+    // Read on each use, so a secret saved in Settings applies to the next poll.
+    const credentials = () => {
+      const value = (name) => !name ? '' : secrets ? secrets.require(name) : envValue(env, name)
+      const token = value(record.tokenEnv)
+      const email = jira ? value(record.emailEnv) : ''
+      if (email.includes(':')) throw new Error('Jira basic authentication requires both email and token')
+      const authorization = email
+        ? 'Basic ' + Buffer.from(email + ':' + token).toString('base64')
+        : token ? 'Bearer ' + token : ''
+      return { authorization, all: [token, authorization, authorization.split(' ')[1]].filter(Boolean) }
+    }
+    if (!secrets) credentials()
     if (jira && (typeof record.jql !== 'string' || !record.jql.trim() || record.jql.length > 4_000)) {
       throw new Error('Jira event sources require a bounded JQL query')
     }
-    const authorization = email
-      ? 'Basic ' + Buffer.from(email + ':' + token).toString('base64')
-      : token ? 'Bearer ' + token : ''
     profiles.set(id, {
       type: record.type,
       url: sourceUrl(record.url, jira),
-      authorization,
-      credentials: [token, authorization, authorization.split(' ')[1]].filter(Boolean),
+      get authorization() { return credentials().authorization },
+      get credentials() { return credentials().all },
       jql: jira ? record.jql : null,
       ...selectors(record, jira),
     })

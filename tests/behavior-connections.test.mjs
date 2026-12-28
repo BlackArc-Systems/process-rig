@@ -208,7 +208,7 @@ test('a missing secret name stops the stage before the container starts', async 
   const env = toolEnv(stub.url)
   const thread = await threadSetup(t, { BSF_HTTP_TOOLS: env.BSF_HTTP_TOOLS.replace('"tokenEnv":"STUB_TOKEN",', '') })
   assert.equal(thread.status, 'failed')
-  assert.match(thread.events.at(-1).message, /set the host secret STUB_TOKEN/)
+  assert.match(thread.events.at(-1).message, /add the secret STUB_TOKEN in Settings/)
   assert.ok(!thread.events.some(({ type }) => type === 'behavior.finished'))
   assert.equal(stub.calls.length, 0)
 })

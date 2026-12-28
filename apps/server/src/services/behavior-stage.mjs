@@ -60,7 +60,7 @@ export async function executeBehaviorStage({ stage, thread, repo, signal, config
   const mountDigests = usesWorkspaces && mounts && Object.keys(mounts).length ? await workspaces.mountDigests(thread, stage) : undefined
   const edits = Object.values(manifest.mounts ?? {}).some(({ edit }) => edit?.length)
   const missingSecret = manifest.secrets.find((secret) => !config.hostSecret?.(secret))
-  if (missingSecret) throw new Error(stage.name + ': set the host secret ' + missingSecret + ' before this behavior runs')
+  if (missingSecret) throw new Error(stage.name + ': add the secret ' + missingSecret + ' in Settings, or set it on the host, before this behavior runs')
   const image = behaviorImage(config, manifest.runner)
   const demo = !image && thread.mode === 'demo'
   if (!image && !demo) throw new Error(stage.name + ': approve a runner image for ' + manifest.runner + ' (BSF_BEHAVIOR_RUNNERS and BSF_RUNNER_IMAGES)')

@@ -1,6 +1,8 @@
 import { isLifecycleOnly } from '../../../packages/automation/src/lifecycle.mjs'
 import { loadMcpTools, normalizeMcpBindings } from '../../../packages/mcp-tools/src/index.mjs'
 import { openProviderCredentials, ProviderCredentialError } from './services/provider-credentials.mjs'
+import { openSecrets } from './services/secrets.mjs'
+import { createSecrets } from '../../../packages/secrets/src/index.mjs'
 import { openIntegrationSettings } from './services/integration-settings.mjs'
 import { createAutomationScheduler } from './services/automations.mjs'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
@@ -192,7 +194,9 @@ export async function startServer(config = readConfig()) {
   let factories
   let credentials
   let integrations
+  let secrets
   try {
+    secrets = await openSecrets(config.dataDir, config.secrets ??= createSecrets())
     factories = await openFactories(config.dataDir, config.factoryDir, join(root, 'factories/minimal'), config.sharedSources, config.codingTemplateDir)
     credentials = await openProviderCredentials(config.dataDir, config.model, (model) => { config.model = model })
     integrations = await openIntegrationSettings(config)
@@ -377,6 +381,12 @@ export async function startServer(config = readConfig()) {
     if (integrationPath) {
       if (method === 'PUT') return json(response, 200, await integrations.put(integrationPath[1], await readBody(request)))
       if (method === 'DELETE') return json(response, 200, await integrations.remove(integrationPath[1]))
+    }
+    if (pathname === apiPrefix + '/secrets' && method === 'GET') return json(response, 200, secrets.list())
+    const secretPath = /^\/api\/v1\/secrets\/([A-Za-z0-9_]{1,100})$/.exec(pathname)
+    if (secretPath) {
+      if (method === 'PUT') return json(response, 200, await secrets.put(secretPath[1], (await readBody(request)).value))
+      if (method === 'DELETE') return json(response, 200, await secrets.remove(secretPath[1]))
     }
     if (pathname === apiPrefix + '/provider-credentials') {
       if (method === 'GET') return json(response, 200, credentials.list())

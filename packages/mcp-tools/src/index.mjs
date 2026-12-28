@@ -30,7 +30,7 @@ export function normalizeMcpBindings(bindings = {}) {
   }))
 }
 
-export function readMcpConfig(env) {
+export function readMcpConfig(env, secrets) {
   let raw
   try {
     raw = JSON.parse(env.BSF_MCP_SERVERS || '{}')
@@ -58,16 +58,17 @@ export function readMcpConfig(env) {
     }
     let token = ''
     if (record.tokenEnv !== undefined) {
-      if (typeof record.tokenEnv !== 'string' || !envKey.test(record.tokenEnv) || typeof env[record.tokenEnv] !== 'string' ||
-          !env[record.tokenEnv].trim() || /[^\x21-\x7e]/.test(env[record.tokenEnv])) {
+      if (typeof record.tokenEnv !== 'string' || !envKey.test(record.tokenEnv) ||
+          (!secrets && !/^[\x21-\x7e]+$/.test(env[record.tokenEnv] ?? ''))) {
         throw new Error('An MCP profile references an invalid or missing server credential')
       }
-      token = env[record.tokenEnv]
+      token = env[record.tokenEnv] ?? ''
     }
     const tools = new Set(toolNames(record.tools))
     const allowWrites = new Set(toolNames(record.allowWrites ?? []))
     if ([...allowWrites].some((name) => !tools.has(name))) throw new Error('MCP write permissions must be a subset of the profile tool list')
-    profiles.set(id, { id, url, token, tools, allowWrites })
+    profiles.set(id, { id, url, tools, allowWrites,
+      get token() { return secrets && record.tokenEnv ? secrets.require(record.tokenEnv) : token } })
   }
   return profiles
 }
