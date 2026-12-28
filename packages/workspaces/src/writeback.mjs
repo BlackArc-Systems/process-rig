@@ -86,8 +86,24 @@ const overlaps = (a, b) => a === b || a.startsWith(b + '/') || b.startsWith(a + 
 const expand = (ops) => ops.flatMap((op) => op.op === 'merge'
   ? Object.keys(op.value).map((key) => ({ op: 'set', path: op.path + '/' + key.replaceAll('~', '~0').replaceAll('/', '~1'), value: op.value[key] })) : [op])
 
-async function liveBytes(binding, path) {
-  const target = await inspectPath(binding.path, pathParts(path))
+// True when a parent folder of the path is not in the live folder yet. A link or a file on the way gives false,
+// so inspectPath still refuses it.
+async function parentMissing(root, parts) {
+  let folder = root
+  for (const part of parts.slice(0, -1)) {
+    folder = join(folder, part)
+    const info = await lstat(folder).catch((error) => { if (error.code === 'ENOENT') return null; throw error })
+    if (!info) return true
+    if (info.isSymbolicLink() || !info.isDirectory()) return false
+  }
+  return false
+}
+
+// Reads never create folders. createParents makes the missing ones, one checked step at a time, just before a write.
+async function liveBytes(binding, path, createParents = false) {
+  const parts = pathParts(path)
+  if (!createParents && await parentMissing(binding.path, parts)) return { target: null, bytes: null }
+  const target = await inspectPath(binding.path, parts, createParents)
   const info = await lstat(target).catch((error) => { if (error.code === 'ENOENT') return null; throw error })
   if (!info) return { target, bytes: null }
   if (!info.isFile()) throw new Error(path + ' in the live folder is not a regular file')
@@ -266,7 +282,7 @@ export async function applyChangeset({ binding, declaration, root, changeset, mo
       if (dirty) await gitCommit(binding.path, paths, 'processrig: before ' + factoryId + ' ' + threadId)
     }
     for (const write of todo) {
-      const { target } = await liveBytes(binding, write.path)
+      const { target } = await liveBytes(binding, write.path, true)
       await writeAtomic(target, write.bytes, write.mode)
     }
     await onAfterWrite?.()

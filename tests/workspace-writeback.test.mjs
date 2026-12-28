@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { readdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { promisify } from 'node:util'
@@ -79,6 +79,41 @@ test('gate mode needs the approval for this changeset ID', async (t) => {
   const changeset = await kit.freeze()
   assert.equal((await kit.apply(changeset, { approval: { changeset: 'cs_sha256:other' } })).status, 'refused')
   assert.equal((await kit.apply(changeset, { approval: { changeset: changeset.id } })).status, 'applied')
+})
+
+test('an approved gate creates a new nested folder in the live workspace', async (t) => {
+  const live = await liveFolder(t, { 'state.json': json, 'docs/a.md': 'keep\n' })
+  const decl = declaration({ write: 'gate' })
+  const kit = await run(t, bind(live, { write: 'gate' }), decl)
+  await kit.write('docs/new/deep/c.md', 'nested\n')
+  const changeset = await kit.freeze()
+  const result = await kit.apply(changeset, { approval: { changeset: changeset.id } })
+  assert.equal(result.status, 'applied')
+  assert.equal(await readFile(join(live, 'docs/new/deep/c.md'), 'utf8'), 'nested\n')
+})
+
+test('a new parent folder through a symbolic link that leaves the root is refused and nothing is written outside', async (t) => {
+  const live = await liveFolder(t, { 'state.json': json, 'docs/a.md': 'keep\n' })
+  const outside = await tempFolder(t, 'processrig-outside-')
+  const kit = await run(t, bind(live))
+  await kit.write('docs/link/new/c.md', 'escaped\n')
+  const changeset = await kit.freeze()
+  await symlink(outside, join(live, 'docs/link'))
+  await assert.rejects(kit.apply(changeset), /symbolic links/)
+  assert.deepEqual(await readdir(outside), [])
+})
+
+test('a changeset path with .. is refused and nothing is written outside the root', async (t) => {
+  const live = await liveFolder(t, { 'state.json': json, 'docs/a.md': 'keep\n' })
+  const kit = await run(t, bind(live))
+  await kit.write('docs/new/c.md', 'escaped\n')
+  const changeset = await kit.freeze()
+  changeset.files[0].path = 'docs/new/../../../escape/c.md'
+  const result = await kit.apply(changeset)
+  assert.equal(result.status, 'refused')
+  assert.match(result.reason, /not a safe relative path/)
+  await assert.rejects(readFile(join(live, '..', 'escape/c.md')), { code: 'ENOENT' })
+  await assert.rejects(readdir(join(live, 'docs/new')), { code: 'ENOENT' })
 })
 
 test('a fault after the rename and before done: the retry marks it done and the counter rose once', async (t) => {
