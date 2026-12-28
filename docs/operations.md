@@ -320,7 +320,7 @@ Use HTTPS between hosts and target the TLS endpoint in front of the runner. A sa
 
 #### How a remote check works
 
-- Each check sends a tar snapshot of the current workspace, including pending edits, up to 32 MiB. The control plane needs `tar` to build the snapshot.
+- Each check sends a tar snapshot of the current workspace, including pending edits, of any size. The snapshot is unpacked on the runner's disk and removed after the check. The control plane needs `tar` to build the snapshot.
 - The runner extracts it into a disposable workspace without Git metadata and runs the command with container networking disabled.
 - The runner defaults to two concurrent checks, accepts values from 1 to 16, and returns HTTP 503 when all slots are in use.
 

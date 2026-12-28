@@ -14,6 +14,11 @@ What changed in each release, newest first.
 > [!TIP]
 > Updating an existing install? Follow [Upgrade an existing checkout](#upgrade-an-existing-checkout).
 
+## Unreleased
+
+- **Projects of any size.** Checks and behaviors no longer stop at 32 MiB. The copy lives on disk instead of memory, and copying does not use up the check's time limit. Update a standalone runner together with the control plane.
+- **Reviewers in a parallel scope see the diff.** `read_diff` now shows the changes of the whole run there. It used to return "No changes."
+
 ## 0.6.0
 
 ### Highlights

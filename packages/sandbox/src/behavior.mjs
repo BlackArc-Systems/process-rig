@@ -2,17 +2,18 @@
 // (no network, read-only root, all capabilities dropped, user 65534, memory and process limits).
 // --no-sandbox runs the entry on the host for shell use and tests; it is not isolated.
 import { execFile, spawn } from 'node:child_process'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { isDeepStrictEqual, promisify } from 'node:util'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { compileSchema, schemaErrors } from '../../behaviors/src/manifest.mjs'
 import { applyOps, formatOf, openState } from '../../workspaces/src/state.mjs'
+import { packFiles, runOnCopy } from './container.mjs'
 import { globPattern } from '../../workspaces/src/index.mjs'
 
 const execute = promisify(execFile)
-const archiveLimit = 32 * 1024 * 1024
+const resultLimit = 32 * 1024 * 1024
 const outputLimit = 1024 * 1024
 const stderrLimit = 64 * 1024
 export const planLimit = 50
@@ -82,7 +83,7 @@ async function walkFiles(directory, prefix = '') {
 }
 
 const hasMounts = (behavior) => Object.keys(behavior.mounts ?? {}).length > 0
-const copyTree = (from, to, signal) => execute('sh', ['-c', 'tar -cf - --exclude=.git -C "$1" . | tar -xf - -C "$2"', 'copy', from, to], { signal, timeout: 25_000 })
+const copyTree = (from, to, signal) => execute('sh', ['-c', 'tar -cf - --exclude=.git -C "$1" . | tar -xf - -C "$2"', 'copy', from, to], { signal })
 
 async function prepareJob(behavior, input, responses, workspace, signal, mounts) {
   const job = await mkdtemp(join(tmpdir(), 'processrig-behavior-'))
@@ -96,8 +97,7 @@ async function prepareJob(behavior, input, responses, workspace, signal, mounts)
   if (responses) await writeFile(join(job, 'in', 'responses.json'), JSON.stringify(responses))
   if (behavior.workspace === 'read' && workspace) {
     await mkdir(join(job, 'workspace'))
-    await execute('sh', ['-c', 'tar -cf - --exclude=.git -C "$1" . | tar -xf - -C "$2"', 'copy', workspace, join(job, 'workspace')],
-      { signal, timeout: 25_000 })
+    await copyTree(workspace, join(job, 'workspace'), signal)
   }
   // Mounts: the run's work copy of each persistent workspace the stage binds, at mounts/<name>.
   if (hasMounts(behavior)) {
@@ -114,42 +114,23 @@ function command(behavior, phase) {
 }
 
 async function runInDocker(behavior, job, phase, image, signal) {
-  const { stdout: archive } = await execute('tar', ['-cf', '-', '-C', job, 'behavior', 'in', ...(behavior.workspace === 'read' ? ['workspace'] : []),
-    ...(hasMounts(behavior) ? ['mounts'] : [])],
-    { encoding: 'buffer', maxBuffer: archiveLimit, signal, timeout: 25_000 }).catch((error) => {
-    signal.throwIfAborted()
-    throw new BehaviorFailed('Could not pack the behavior within the 32 MiB limit', { cause: error })
-  })
-  const name = 'processrig-behavior-' + randomUUID()
-  const env = Object.entries({ ...scriptEnv(phase), HOME: '/tmp', BEHAVIOR_IN: '/work/job/in', BEHAVIOR_OUT: '/work/job/out',
-    BEHAVIOR_WORKSPACE: '/work/job/workspace', BEHAVIOR_MOUNTS: '/work/job/mounts' }).flatMap(([key, value]) => ['--env', key + '=' + value])
+  const archive = packFiles(job, ['behavior', 'in', ...(behavior.workspace === 'read' ? ['workspace'] : []), ...(hasMounts(behavior) ? ['mounts'] : [])])
   const script = 'set -e; mkdir /work/job; cd /work/job; tar -xf - --no-same-owner --no-same-permissions; mkdir -p out/files out/mounts; cd behavior; ' +
     'set +e; "$@" 1>&2; code=$?; cd /work/job; tar -cf - out; exit $code'
-  const args = ['run', '--interactive', '--name', name, '--rm', '--pull', 'never', '--network', 'none',
-    '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
-    '--user', '65534:65534', '--pids-limit', '128', '--memory', '768m', '--cpus', '2',
-    '--tmpfs', '/work:rw,exec,nosuid,nodev,size=384m,mode=1777', '--tmpfs', '/tmp:rw,nosuid,nodev,size=128m,mode=1777',
-    ...env, '--workdir', '/work', '--entrypoint', '/bin/sh', image, '-c', script, 'processrig-behavior', ...command(behavior, phase)]
-  try {
-    const operation = execute('docker', args, { signal, encoding: 'buffer', maxBuffer: archiveLimit,
-      timeout: behavior.timeoutSeconds * 1000 + 15_000, killSignal: 'SIGKILL' })
-    operation.child.stdin.on('error', () => {})
-    operation.child.stdin.end(archive)
-    const { stdout, stderr } = await operation
-    await mkdir(join(job, 'result'))
-    await unpack(stdout, join(job, 'result'), signal)
-    return { exitCode: 0, stderr: stderr.toString('utf8').slice(-stderrLimit), out: join(job, 'result', 'out') }
-  } catch (error) {
+  const { code, stdout, stderr } = await runOnCopy({
+    archive, prefix: 'processrig-behavior', image, script, args: command(behavior, phase), signal,
+    env: { ...scriptEnv(phase), BEHAVIOR_IN: '/work/job/in', BEHAVIOR_OUT: '/work/job/out',
+      BEHAVIOR_WORKSPACE: '/work/job/workspace', BEHAVIOR_MOUNTS: '/work/job/mounts' },
+    timeout: behavior.timeoutSeconds * 1000 + 15_000, maxOutput: resultLimit,
+  }).catch((error) => {
     signal.throwIfAborted()
-    if (error instanceof BehaviorFailed) throw error
-    const stderr = Buffer.isBuffer(error.stderr) ? error.stderr.toString('utf8').slice(-stderrLimit) : ''
-    if (typeof error.code === 'number' && error.code !== 125) {
-      throw new BehaviorFailed(behavior.id + ' exited with code ' + error.code, { exitCode: error.code, stderr })
-    }
-    throw new BehaviorFailed('The behavior container could not run. Check the runner image and its approval.', { stderr, cause: error })
-  } finally {
-    await execute('docker', ['rm', '-f', name], { timeout: 5000 }).catch(() => {})
-  }
+    throw new BehaviorFailed('The behavior container could not run: ' + error.message + '. Check the runner image and its approval.', { cause: error })
+  })
+  const text = stderr.toString('utf8').slice(-stderrLimit)
+  if (code !== 0) throw new BehaviorFailed(behavior.id + ' exited with code ' + code, { exitCode: code, stderr: text })
+  await mkdir(join(job, 'result'))
+  await unpack(stdout, join(job, 'result'), signal)
+  return { exitCode: 0, stderr: text, out: join(job, 'result', 'out') }
 }
 
 async function unpack(archive, directory, signal) {

@@ -1,12 +1,9 @@
-import { execFile } from 'node:child_process'
-import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
-import { promisify } from 'node:util'
-import { archiveWorkspace } from './runner.mjs'
+import { packWorkspace } from './container.mjs'
+import { runCheck } from './runner.mjs'
 
-const execute = promisify(execFile)
-const limit = 32 * 1024 * 1024
 const outputLimit = 128 * 1024
 const loopback = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
 const imagePattern = /^[a-zA-Z0-9][a-zA-Z0-9/_.:@-]{0,254}$/
@@ -30,10 +27,26 @@ function validCommand(command) {
 
 export async function verifyRemotely(repo, config, command, signal) {
   if (!validCommand(command)) throw new Error('Verification command must contain 1 to 4,000 characters')
-  const archive = await archiveWorkspace(repo, signal)
+  const archive = packWorkspace(repo)
+  let copyError
+  archive.on('error', (error) => { copyError = error })
+  // The check has 150 seconds from the end of the upload, however long the upload takes.
+  const late = new AbortController()
+  let timer
+  archive.on('end', () => { timer = setTimeout(() => late.abort(new Error('The remote check reached its time limit')), 150_000) })
+  try {
+    return await requestCheck(archive, config, command, AbortSignal.any([signal, late.signal]))
+  } catch (error) {
+    throw copyError ?? error
+  } finally {
+    clearTimeout(timer)
+    archive.destroy()
+  }
+}
+
+async function requestCheck(archive, config, command, signal) {
   const response = await fetch(config.url, {
-    method: 'POST', redirect: 'error',
-    signal: AbortSignal.any([signal, AbortSignal.timeout(150_000)]),
+    method: 'POST', redirect: 'error', duplex: 'half', signal,
     headers: {
       Authorization: 'Bearer ' + config.token,
       'Content-Type': 'application/x-tar',
@@ -60,34 +73,6 @@ export async function verifyRemotely(repo, config, command, signal) {
   return result
 }
 
-async function runSnapshot(archive, image, command, signal) {
-  const name = 'blackarc-remote-' + randomUUID()
-  const args = [
-    'run', '--interactive', '--name', name, '--rm', '--pull', 'never', '--network', 'none',
-    '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--user', '65534:65534',
-    '--pids-limit', '128', '--memory', '768m', '--cpus', '2',
-    '--tmpfs', '/work:rw,exec,nosuid,nodev,size=384m,mode=1777',
-    '--tmpfs', '/tmp:rw,nosuid,nodev,size=128m,mode=1777',
-    '--env', 'HOME=/tmp', '--workdir', '/work', '--entrypoint', '/bin/sh',
-    image, '-c', 'mkdir /work/snapshot && cd /work/snapshot && tar --extract --file - --no-same-owner --no-same-permissions && exec /bin/sh -c "$1"', 'blackarc', command,
-  ]
-  try {
-    const operation = execute('docker', args, { signal, timeout: 120_000, maxBuffer: outputLimit, killSignal: 'SIGKILL' })
-    operation.child.stdin.on('error', () => {})
-    operation.child.stdin.end(archive)
-    const { stdout, stderr } = await operation
-    return { exitCode: 0, stdout, stderr }
-  } catch (error) {
-    signal.throwIfAborted()
-    if (typeof error.code === 'number' && error.code !== 125) {
-      return { exitCode: error.code, stdout: error.stdout, stderr: error.stderr }
-    }
-    throw new Error('Remote container did not complete')
-  } finally {
-    await execute('docker', ['rm', '-f', name], { timeout: 5000 }).catch(() => {})
-  }
-}
-
 export async function startRunner(env = process.env) {
   const token = env.BSF_RUNNER_TOKEN
   const image = env.BSF_RUNNER_IMAGE
@@ -102,13 +87,11 @@ export async function startRunner(env = process.env) {
   let active = 0
   const controllers = new Set()
   const jobs = new Set()
-  const server = createServer({ maxHeaderSize: 16384, requestTimeout: 30_000 }, (request, response) => {
+  const server = createServer({ maxHeaderSize: 16384, requestTimeout: 0 }, (request, response) => {
     const fail = (status) => { response.writeHead(status, { Connection: 'close' }); response.end() }
     if (!timingSafeEqual(expected, digest(request.headers.authorization || ''))) return fail(401)
     if (request.method !== 'POST' || request.url !== '/verify') return fail(404)
     if (request.headers['content-type'] !== 'application/x-tar') return fail(415)
-    const length = Number(request.headers['content-length'])
-    if (!Number.isInteger(length) || length < 1 || length > limit) return fail(413)
     const command = Buffer.from(request.headers['x-blackarc-command'] || '', 'base64url').toString('utf8')
     if (!validCommand(command)) return fail(400)
     if (active >= concurrent) return fail(503)
@@ -118,15 +101,7 @@ export async function startRunner(env = process.env) {
     response.once('close', () => { if (!response.writableEnded) controller.abort() })
     const job = (async () => {
       try {
-        const chunks = []
-        let size = 0
-        for await (const chunk of request) {
-          size += chunk.byteLength
-          if (size > limit) return fail(413)
-          chunks.push(chunk)
-        }
-        if (size !== length) return fail(400)
-        const result = await runSnapshot(Buffer.concat(chunks), image, command, controller.signal)
+        const result = await runCheck({ archive: request, prefix: 'blackarc-remote', image, command, signal: controller.signal })
         response.writeHead(200, { 'Content-Type': 'application/json' })
         response.end(JSON.stringify(result))
       } catch {

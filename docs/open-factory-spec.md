@@ -218,7 +218,7 @@ setupCommands:
 
 ### Approve the image
 
-Pull the image on the ProcessRig host and approve it in `BSF_RUNNER_IMAGES='["node:22-bookworm-slim"]'`. The existing `BSF_RUNNER_IMAGE` also approves that one image. The image needs `/bin/sh` and GNU `tar`. ProcessRig copies the workspace into a disposable local Linux container as an archive capped at 32 MiB. Setup commands run in that private copy before verification, with networking disabled. ProcessRig caps a named runner at 16 vCPUs and 32 GB of memory.
+Pull the image on the ProcessRig host and approve it in `BSF_RUNNER_IMAGES='["node:22-bookworm-slim"]'`. The existing `BSF_RUNNER_IMAGE` also approves that one image. The image needs `/bin/sh` and GNU `tar`. ProcessRig copies the workspace into a disposable local Linux container and keeps it on disk, so a project can be any size. Setup commands run in that private copy before verification, with networking disabled. ProcessRig caps a named runner at 16 vCPUs and 32 GB of memory.
 
 See [Verification runner](operations.md#verification-runner).
 
