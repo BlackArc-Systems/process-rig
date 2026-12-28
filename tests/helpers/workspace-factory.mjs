@@ -81,11 +81,48 @@ export const tallyFixtures = {
   later: [{ by: 2 }, { runs: 2, status: 'ok', summary: 'Counted 2 runs.' }],
 }
 
-export async function writeWorkspaceFactory(t, options, { manifest = tallyManifest, script = tallyScript } = {}) {
+export async function writeWorkspaceFactory(t, options, { manifest = tallyManifest, script = tallyScript, fixtures = tallyFixtures, extra = [] } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'processrig-ws-loader-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   await writeBehaviorFactory(dir, workspaceFactory(options))
-  await writeBehavior(join(dir, 'behaviors'), { manifest, script, fixtures: tallyFixtures })
+  await writeBehavior(join(dir, 'behaviors'), { manifest, script, fixtures })
+  for (const behavior of [showBehavior, ...extra]) await writeBehavior(join(dir, 'behaviors'), behavior)
   return dir
 }
+
+// A behavior with no mounts that a write-back stage can run before its gate.
+export const showBehavior = {
+  manifest: sampleManifest({ id: 'show', description: 'Say the changes are ready.', inputs: { type: 'object', additionalProperties: false, properties: {} },
+    outputs: { type: 'object', required: ['status'], properties: { status: { enum: ['ok'] }, summary: { type: 'string' } } } }),
+  script: `import json, os
+json.dump({"status": "ok", "summary": "The changes are ready to review."}, open(os.path.join(os.environ["BEHAVIOR_OUT"], "output.json"), "w"))
+`,
+  fixtures: { one: [{}, { status: 'ok', summary: 'The changes are ready to review.' }], two: [{}, { status: 'ok', summary: 'The changes are ready to review.' }] },
+}
+
+// confirm as a behavior stage with the apply gate, routing on run.writeback to done or clash.
+export const behaviorConfirm = `    confirm:
+      worker: helper
+      prompt: Show the changes. This text documents the step.
+      gates:
+        apply: { prompt: Write the counters?, outputs: Approval }
+      x-blackarc:
+        behavior: { use: show@1 }
+        writeBack: [tally]
+        rejectTo: intake
+      to:
+        - stage: done
+          when: The state was written.
+          x-blackarc: { if: { data: run.writeback, path: /tally/status, in: [applied, nothing] } }
+        - stage: clash
+          when: The live state changed in the same place.
+          x-blackarc: { if: { data: run.writeback, path: /tally/status, equals: conflict } }
+    done:
+      worker: helper
+      prompt: Say it is done.
+      to: end
+    clash:
+      worker: helper
+      prompt: Tell the person which key changed.
+      to: end`
 

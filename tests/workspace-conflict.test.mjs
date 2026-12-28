@@ -3,6 +3,9 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { bind, declaration, liveFolder, run } from './helpers/writeback-kit.mjs'
+import { behaviorTestImage } from './helpers/docker.mjs'
+import { scriptedModel, startWorkspaceApp, tempFolder, writeFiles } from './helpers/workspace-app.mjs'
+import { behaviorConfirm, writeWorkspaceFactory } from './helpers/workspace-factory.mjs'
 
 const yaml = 'counters:\n  runs: 1 # every run\n  other: 0\nlog:\n  - first\nx: 1\ny: 1\n'
 
@@ -79,4 +82,45 @@ test('a merge that breaks the schema is a conflict, and merge: file turns per-ke
   await two.state('state.yaml', [{ op: 'set', path: '/y', value: 2 }])
   await writeFile(join(live, 'state.yaml'), yaml.replace('x: 1', 'x: 2'))
   assert.equal((await two.apply(await two.freeze())).status, 'conflict')
+})
+
+const image = await behaviorTestImage()
+const docker = { skip: image ? false : 'Docker or a python3 runner image is not available' }
+
+async function gatedRig(t) {
+  const root = await tempFolder(t)
+  const tally = join(root, 'tally')
+  await writeFiles(join(root, 'notes'), { 'a.md': 'note\n' })
+  await writeFiles(tally, { 'state.json': '{\n  "counters": {\n    "runs": 4\n  }\n}\n' })
+  const factoryDir = await writeWorkspaceFactory(t, { confirm: behaviorConfirm })
+  const rig = await startWorkspaceApp(t, { factoryDir, dataDir: join(root, 'data'), image, model: await scriptedModel(t), workspaces: {
+    notes: { path: join(root, 'notes'), include: ['*.md'], write: 'read' },
+    tally: { path: tally, include: ['state.json'], write: 'gate', history: 'backup', backupDir: join(root, 'backups') } } })
+  return { ...rig, tally }
+}
+
+test('the run routes on run.writeback: the same key changed live ends at its conflict stage with the file untouched', docker, async (t) => {
+  const rig = await gatedRig(t)
+  const id = await rig.start()
+  const waiting = await rig.waitFor(id, 'waiting')
+  // The run increments /counters/runs; someone removed that key meanwhile. (A live number change would merge: increments add.)
+  await writeFile(join(rig.tally, 'state.json'), '{\n  "counters": {\n    "total": 40\n  }\n}\n')
+  await rig.approve(id, waiting)
+  const done = await rig.waitFor(id, 'completed')
+  assert.deepEqual(done.outputs.map(({ stageId }) => stageId), ['intake', 'count', 'confirm', 'clash'])
+  assert.equal(done.writebackResults.tally.status, 'conflict')
+  assert.deepEqual(done.writebackResults.tally.conflicts.map(({ key }) => key), ['/counters/runs'])
+  assert.deepEqual(JSON.parse(await readFile(join(rig.tally, 'state.json'), 'utf8')).counters, { total: 40 })
+})
+
+test('a different key changed live merges: the run ends at done with both changes present', docker, async (t) => {
+  const rig = await gatedRig(t)
+  const id = await rig.start()
+  const waiting = await rig.waitFor(id, 'waiting')
+  await writeFile(join(rig.tally, 'state.json'), '{\n  "counters": {\n    "runs": 4,\n    "manual": 1\n  }\n}\n')
+  await rig.approve(id, waiting)
+  const done = await rig.waitFor(id, 'completed')
+  assert.deepEqual(done.outputs.map(({ stageId }) => stageId), ['intake', 'count', 'confirm', 'done'])
+  assert.equal(done.writebackResults.tally.merged, true)
+  assert.deepEqual(JSON.parse(await readFile(join(rig.tally, 'state.json'), 'utf8')).counters, { runs: 5, manual: 1 })
 })

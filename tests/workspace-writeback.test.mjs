@@ -5,6 +5,9 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { promisify } from 'node:util'
 import { bind, declaration, liveFolder, run } from './helpers/writeback-kit.mjs'
+import { behaviorTestImage } from './helpers/docker.mjs'
+import { scriptedModel, startWorkspaceApp, tempFolder, writeFiles } from './helpers/workspace-app.mjs'
+import { behaviorConfirm, writeWorkspaceFactory } from './helpers/workspace-factory.mjs'
 
 const git = (cwd, ...args) => promisify(execFile)('git', ['-c', 'user.name=Test', '-c', 'user.email=test@localhost', ...args], { cwd })
 const json = '{\n  "counters": {\n    "runs": 1\n  }\n}\n'
@@ -118,4 +121,133 @@ test('history: git commits only the written paths, before and after, and leaves 
   assert.equal(subjects.length, 3, 'two commits after the base')
   assert.match((await git(live, 'status', '--porcelain')).stdout, /^ M other.txt$/m)
   assert.equal(JSON.parse(await readFile(join(live, 'state.json'), 'utf8')).counters.runs, 6)
+})
+
+// Runs through a real server: a scripted model, the behaviors image, bound temp folders.
+const image = await behaviorTestImage()
+const docker = { skip: image ? false : 'Docker or a python3 runner image is not available' }
+
+async function gatedRig(t, { confirm = behaviorConfirm, initial = '{\n  "counters": {\n    "runs": 4\n  }\n}\n' } = {}) {
+  const root = await tempFolder(t)
+  const notes = join(root, 'notes')
+  const tally = join(root, 'tally')
+  await writeFiles(notes, { 'a.md': 'note\n' })
+  await writeFiles(tally, { 'state.json': initial })
+  const factoryDir = await writeWorkspaceFactory(t, { confirm })
+  const rig = await startWorkspaceApp(t, { factoryDir, dataDir: join(root, 'data'), image, model: await scriptedModel(t), workspaces: {
+    notes: { path: notes, include: ['*.md'], write: 'read' },
+    tally: { path: tally, include: ['state.json'], write: 'gate', history: 'backup', backupDir: join(root, 'backups') } } })
+  return { ...rig, root, tally, backups: join(root, 'backups') }
+}
+
+test('gate on a behavior stage: approved, the file is updated with a backup and one audit row; the route reads run.writeback', docker, async (t) => {
+  const rig = await gatedRig(t)
+  const id = await rig.start()
+  const waiting = await rig.waitFor(id, 'waiting')
+  assert.equal(waiting.stageId, 'confirm')
+  assert.deepEqual(waiting.pendingWriteback.tally.changeset.files[0].keys, ['/counters/runs'])
+  const shown = await rig.get('/threads/' + id + '/workspaces/tally/changeset')
+  assert.deepEqual(shown.files[0].keys, [{ path: '/counters/runs', before: 4, after: 5 }], 'the gate view reads values from the run folder')
+  assert.equal(JSON.parse(await readFile(join(rig.tally, 'state.json'), 'utf8')).counters.runs, 4, 'nothing is written before the gate')
+  await rig.approve(id, waiting)
+  const done = await rig.waitFor(id, 'completed')
+  assert.equal(JSON.parse(await readFile(join(rig.tally, 'state.json'), 'utf8')).counters.runs, 5)
+  assert.deepEqual(done.outputs.map(({ stageId }) => stageId), ['intake', 'count', 'confirm', 'done'])
+  assert.equal(done.writebackResults.tally.status, 'applied')
+  const [folder] = await readdir(rig.backups)
+  assert.equal(JSON.parse(await readFile(join(rig.backups, folder, 'state.json'), 'utf8')).counters.runs, 4)
+  const rows = rig.store.audit('default').filter(({ type }) => type === 'workspace.writeback')
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].data.threadId, id)
+  assert.equal(rows[0].data.baseVersion, waiting.workspacePins.find(({ id: name }) => name === 'tally').version)
+  assert.equal(rows[0].data.gateId, 'apply')
+})
+
+test('rejected: nothing is written; the rework makes a new changeset that needs a new approval', docker, async (t) => {
+  const rig = await gatedRig(t)
+  const id = await rig.start()
+  const first = await rig.waitFor(id, 'waiting')
+  await rig.reject(id, first, 'Count once more.')
+  let second
+  for (let attempt = 0; attempt < 400; attempt++) {
+    second = await rig.get('/threads/' + id)
+    if (second.status === 'waiting' && second.gate.instance !== first.gate.instance) break
+    await new Promise((done) => setTimeout(done, 25))
+  }
+  assert.equal(JSON.parse(await readFile(join(rig.tally, 'state.json'), 'utf8')).counters.runs, 4, 'a rejection writes nothing')
+  assert.notEqual(second.pendingWriteback.tally.changeset.id, first.pendingWriteback.tally.changeset.id)
+  await rig.approve(id, second)
+  await rig.waitFor(id, 'completed')
+  assert.equal(JSON.parse(await readFile(join(rig.tally, 'state.json'), 'utf8')).counters.runs, 6, 'the approved changeset holds both counts')
+  assert.equal(rig.store.audit('default').filter(({ type }) => type === 'workspace.writeback').length, 1)
+})
+
+test('a canceled run at the gate writes nothing', docker, async (t) => {
+  const rig = await gatedRig(t)
+  const id = await rig.start()
+  await rig.waitFor(id, 'waiting')
+  await rig.post('/threads/' + id + '/cancel')
+  await rig.waitFor(id, 'canceled')
+  assert.equal(JSON.parse(await readFile(join(rig.tally, 'state.json'), 'utf8')).counters.runs, 4)
+  assert.equal(rig.store.audit('default').filter(({ type }) => type === 'workspace.writeback').length, 0)
+})
+
+async function autoRig(t, { at = 'end', record = '', failRecord = false, countExtra = '' } = {}) {
+  const root = await tempFolder(t)
+  const runlog = join(root, 'runlog')
+  await writeFiles(runlog, { 'state.json': '{"counters":{"runs":0}}\n' })
+  await writeFiles(join(root, 'notes'), { 'a.md': 'x\n' })
+  const declare = `    - id: notes
+      purpose: Notes.
+      write: read
+      readers: all
+    - id: tally
+      purpose: The run log.
+      write: auto
+      readers: code
+      editors: code
+      writeBack: { at: ${at} }
+      state:
+        - file: state.json
+          schema: { type: object, required: [counters], properties: { counters: { type: object, additionalProperties: { type: integer, minimum: 0 } } } }`
+  const confirm = `    confirm:
+      worker: lead
+      prompt: Finish.${failRecord ? '\n      x-blackarc: { behavior: { use: tally@1, mounts: { state: tally }, with: { by: -100 } } }' : ''}
+      to: end${record}`
+  const factoryDir = await writeWorkspaceFactory(t, { declare, confirm, countExtra })
+  const rig = await startWorkspaceApp(t, { factoryDir, dataDir: join(root, 'data'), image, model: await scriptedModel(t), workspaces: {
+    notes: { path: join(root, 'notes'), include: ['*.md'], write: 'read' },
+    tally: { path: runlog, include: ['state.json'], write: 'auto', history: 'backup', backupDir: join(root, 'b') } } })
+  return { ...rig, runlog }
+}
+
+test('auto at end: applied with no gate when the run completes', docker, async (t) => {
+  const rig = await autoRig(t)
+  const id = await rig.start()
+  const done = await rig.waitFor(id, 'completed')
+  assert.equal(done.writebackResults.tally.status, 'applied')
+  assert.equal(JSON.parse(await readFile(join(rig.runlog, 'state.json'), 'utf8')).counters.runs, 1)
+  const skipped = await autoRig(t, { at: 'count', countExtra: '\n        writeBack: [{ id: tally, if: { data: count.result, path: /runs, equals: 99 } }]' })
+  const other = await skipped.waitFor(await skipped.start(), 'completed')
+  assert.equal(other.writebackResults.tally.status, 'skipped')
+  assert.equal(JSON.parse(await readFile(join(skipped.runlog, 'state.json'), 'utf8')).counters.runs, 0)
+})
+
+test('auto at end: not applied when the run fails', docker, async (t) => {
+  const rig = await autoRig(t, { failRecord: true })
+  const id = await rig.start()
+  await rig.waitFor(id, 'failed')
+  assert.equal(JSON.parse(await readFile(join(rig.runlog, 'state.json'), 'utf8')).counters.runs, 0)
+})
+
+test('auto at a stage: applied right after it; a false data test skips it', docker, async (t) => {
+  const rig = await autoRig(t, { at: 'count' })
+  const id = await rig.start()
+  const done = await rig.waitFor(id, 'completed')
+  assert.equal(done.writebackResults.tally.status, 'applied')
+  assert.equal(JSON.parse(await readFile(join(rig.runlog, 'state.json'), 'utf8')).counters.runs, 1)
+  const skipped = await autoRig(t, { at: 'count', countExtra: '\n        writeBack: [{ id: tally, if: { data: count.result, path: /runs, equals: 99 } }]' })
+  const other = await skipped.waitFor(await skipped.start(), 'completed')
+  assert.equal(other.writebackResults.tally.status, 'skipped')
+  assert.equal(JSON.parse(await readFile(join(skipped.runlog, 'state.json'), 'utf8')).counters.runs, 0)
 })
