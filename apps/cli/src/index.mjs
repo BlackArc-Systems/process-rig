@@ -13,6 +13,7 @@ const usage = [
   '       node apps/cli/src/index.mjs behavior run <behavior-directory> --input <input.json> [--responses <file>] [--phase plan|run] [--image <image> | --no-sandbox]',
   '       node apps/cli/src/index.mjs behavior test <behavior-directory> [--image <image> | --no-sandbox] [--json]',
   '         behavior run and test take --mount <name>=<folder> (repeat it) for a behavior with mounts',
+  '         an imported behavior is at $BSF_DATA_DIR/factories/<factory>/revisions/<revision>/behaviors/<id>',
   '       node apps/cli/src/index.mjs workspace diff <thread-id> <workspace-id> [--data-dir <BSF_DATA_DIR>]',
 ].join('\n')
 

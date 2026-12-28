@@ -3,7 +3,7 @@ import {
   ArrowRight, Box, Check, ChevronRight, FileCode2, FilePlus2, FolderOpen, Plus, Save, Upload, Workflow, X,
 } from "lucide-react";
 import { isSeq, parseDocument } from "yaml";
-import { isFactorySourcePath } from "../../../packages/ofs-loader/src/source-paths.mjs";
+import { factorySourceProblem, isFactorySourcePath } from "../../../packages/ofs-loader/src/source-paths.mjs";
 import { request } from "./client";
 import BlueprintEditor from "./BlueprintEditor";
 import "./factory-studio.css";
@@ -33,6 +33,8 @@ const fileGroups = [
   ["Webhooks", file => file.startsWith("webhooks/")],
   ["Scorers", file => file.startsWith("scorers/") && !isOverridePath(file)],
   ["Benchmarks", file => file.startsWith("benchmarks/")],
+  ["Schemas", file => file.startsWith("schemas/")],
+  ["Behaviors", file => file.startsWith("behaviors/")],
 ];
 
 const sourcePath = id => "/factories/" + encodeURIComponent(id) + "/source";
@@ -132,7 +134,6 @@ function ImportFactory({ onImport, onClose, busy }) {
     if (!names.has("factory.yaml")) return setError("Include factory.yaml to import this factory.");
     if (entries.length !== names.size) return setError("Each uploaded file needs a different destination path.");
     if ([...names].some(path => !isFactorySourcePath(path))) return setError("Use factory.yaml or a supported factory resource path.");
-    if (entries.length > 120 || entries.some(({ file }) => file.size > 40_000)) return setError("Upload up to 120 files of 40,000 bytes each.");
     setReading(true);
     try {
       const values = await Promise.all(entries.map(async ({ file, destination }) => {
@@ -141,8 +142,9 @@ function ImportFactory({ onImport, onClose, busy }) {
         return [path, mode === "files" && path !== "factory.yaml" ? importContents(path, text) : text];
       }));
       const files = Object.fromEntries(values);
-      if (new TextEncoder().encode(JSON.stringify(files)).byteLength > 512_000) {
-        setError("The factory source exceeds the 512 KB limit.");
+      const problem = factorySourceProblem(files);
+      if (problem) {
+        setError(problem.message);
         return;
       }
       await onImport({ id: slug.trim(), files });

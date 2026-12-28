@@ -39,7 +39,7 @@ x-blackarc:
 
 A factory that declares a workspace must set `allowAutomaticDelivery: false`. `path`, `include`, `history` and the other host fields are refused in `factory.yaml`.
 
-A schema file lives under `schemas/` in the factory folder (`.json`, `.yaml` or `.yml`, subfolders allowed). It is factory source like a worker file: an import through the API or Studio sends it, with the same limits (40,000 bytes a file). An import does not send `behaviors/`. A factory with its own behaviors, such as the workspace-tally example, loads from `BSF_FACTORY_DIR`, or takes its behaviors from a shared behavior source.
+A schema file lives under `schemas/` in the factory folder (`.json`, `.yaml` or `.yml`, subfolders allowed). It is factory source like a worker file: an import through the API or Studio sends it, with the same limits (40,000 bytes a file). An import also sends the factory's own `behaviors/`, so the workspace-tally example works imported as well as from `BSF_FACTORY_DIR`. [Import a factory with its own behaviors](behaviors.md#import-a-factory-with-its-own-behaviors)
 
 ## Bind it on the host
 

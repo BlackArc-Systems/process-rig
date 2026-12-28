@@ -350,7 +350,7 @@ Open **Factory → Blueprint & files**. Select **New factory** to start from a s
 4. Select **Import and validate**.
 5. Use **Open factory** to activate it in the workspace.
 
-The source import accepts up to 120 supported UTF-8 files of 40,000 bytes each, with a 512 KB serialized bundle limit.
+The source import accepts up to 120 supported UTF-8 files of 40,000 bytes each, with a 512 KB serialized bundle limit. A factory folder can also hold its own behaviors under `behaviors/<id>/`; the import sends them, with their own path, file type, size and secret checks. [Import a factory with its own behaviors](behaviors.md#import-a-factory-with-its-own-behaviors)
 
 A stored factory that no longer loads at startup, for example because its shared behavior source dropped the major it names, does not stop the server. `GET /api/v1/factories` lists it with an `unavailable` reason, Studio marks it **Unavailable**, and its runs and settings answer 409 with that reason. The other factories keep running. Its source and revisions stay open: save a fixed source in Studio, import it again, or restore a revision that loads.
 
