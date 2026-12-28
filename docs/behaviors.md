@@ -126,7 +126,7 @@ price:
       x-blackarc: {if: {data: price.result, path: /status, equals: ok}}
 ```
 
-A `with` value is a literal or a data reference (`from`, optional `path` as a JSON pointer, optional `version`). A reference to data that does not exist fails the stage before anything runs.
+A `with` value is a literal or a data reference (`from`, optional `path` as a JSON pointer, optional `version`). A reference to data that does not exist fails the stage before anything runs. Built-in data with no value, such as `run.event` in a run started by hand, is left out when the behavior's input schema does not require that input.
 
 ## Stage data
 

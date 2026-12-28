@@ -32,6 +32,9 @@ export function readDataValue(data, thread, reference) {
 export function behaviorInput(stage, thread, data, stateValues = {}) {
   const input = {}
   for (const [key, value] of Object.entries(stage.behavior.with)) {
+    // A run started by hand has no event. Leave out an input the behavior does not require.
+    if (isDataRef(value) && !value.path && builtinData.has(value.from) && (builtinRunData(thread)[value.from] ?? null) === null &&
+        !stage.behavior.manifest.inputs.required?.includes(key)) continue
     try { input[key] = isStateRef(value) ? stateValues[key] : isDataRef(value) ? readDataValue(data, thread, value) : value }
     catch (error) { throw new Error(stage.name + ': input ' + key + ' is unavailable. ' + error.message) }
   }
