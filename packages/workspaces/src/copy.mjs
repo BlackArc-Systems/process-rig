@@ -136,7 +136,7 @@ export async function readOpsLog(root) {
 
 // Apply operations to a state file in the work copy, all or nothing, then check the whole file against its schema.
 export async function updateStateFile({ root, work, binding, declaration, file, ops, stage }) {
-  if (!Array.isArray(ops) || !ops.length || ops.length > 50) throw new Error('ops lists 1 to 50 operations')
+  if (!Array.isArray(ops) || !ops.length) throw new Error('ops lists at least one operation')
   if (!includes(binding, file)) throw new Error(file + ' is outside the include list of workspace ' + binding.id)
   const { entry, state } = await openStateFile(work, declaration, file)
   const changed = applyOps(state, ops)

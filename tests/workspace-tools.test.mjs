@@ -44,6 +44,15 @@ test('read tools page, list and search the run copy', async (t) => {
   await assert.rejects(searchCopy(work, 'a'), /2 to 200/)
 })
 
+test('one update of a state file can hold hundreds of changes, as when a behavior writes a whole new state', async (t) => {
+  const { work, binding, declaration, root } = await pinned(t, { 'state.yaml': 'n: 1\n' }, ['state.yaml'])
+  const ops = Array.from({ length: 400 }, (_, index) => ({ op: 'set', path: '/key' + index, value: index }))
+  const update = await updateStateFile({ root, work, binding, declaration, file: 'state.yaml', ops, stage: 'edit' })
+  assert.equal(update.changed.length, 400)
+  assert.equal((await readStateFile({ work, declaration, file: 'state.yaml', path: '/key399' })).value, 399)
+  await assert.rejects(updateStateFile({ root, work, binding, declaration, file: 'state.yaml', ops: [], stage: 'edit' }), /at least one/)
+})
+
 test('edit tools change only the run copy, inside include, and never a state file', async (t) => {
   const { live, work, binding, declaration, root } = await pinned(t, { 'notes/a.md': 'one two two\n', 'state.yaml': 'n: 1 # count\n' }, ['notes/**', 'state.yaml'])
   await writeCopy({ work, binding, declaration, path: 'notes/new.md', content: 'hi\n' })
