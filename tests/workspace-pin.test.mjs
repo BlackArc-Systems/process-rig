@@ -6,7 +6,7 @@ import { pinWorkspace, readWorkspaces, sha256, treeVersion } from '../packages/w
 import { pinnedPath } from '../packages/sandbox/src/index.mjs'
 import { behaviorTestImage } from './helpers/docker.mjs'
 import { scriptedModel, startWorkspaceApp, tempFolder, writeFiles } from './helpers/workspace-app.mjs'
-import { writeWorkspaceFactory } from './helpers/workspace-factory.mjs'
+import { behaviorConfirm, writeWorkspaceFactory } from './helpers/workspace-factory.mjs'
 
 const image = await behaviorTestImage()
 
@@ -103,3 +103,27 @@ test('repin takes pin 2 before a stage, and is refused once the run has edits',
     const failed = await rig.waitFor(id, 'failed')
     assert.match(failed.events.at(-1).message, /repin/i)
   })
+
+test('after a rejected write-back, a repin stage starts again from the live bytes', { skip: image ? false : 'Docker or a python3 runner image is not available' }, async (t) => {
+  const root = await tempFolder(t)
+  const tally = join(root, 'tally')
+  await writeFiles(join(root, 'notes'), { 'a.md': 'note\n' })
+  await writeFiles(tally, { 'state.json': '{"counters":{"runs":4}}\n' })
+  const factoryDir = await writeWorkspaceFactory(t, { countExtra: '\n        repin: [tally]', confirm: behaviorConfirm })
+  const rig = await startWorkspaceApp(t, { factoryDir, dataDir: join(root, 'data'), image, model: await scriptedModel(t), workspaces: {
+    notes: { path: join(root, 'notes'), include: ['*.md'], write: 'read' },
+    tally: { path: tally, include: ['state.json'], write: 'gate', history: 'backup', backupDir: join(root, 'b') } } })
+  const id = await rig.start()
+  const first = await rig.waitFor(id, 'waiting')
+  await rig.reject(id, first, 'Count again.')
+  let second
+  for (let attempt = 0; attempt < 400; attempt++) {
+    second = await rig.get('/threads/' + id)
+    if (['waiting', 'failed'].includes(second.status) && second.gate?.instance !== first.gate.instance) break
+    await new Promise((done) => setTimeout(done, 25))
+  }
+  assert.equal(second.status, 'waiting', second.events?.at(-1)?.message)
+  assert.deepEqual(second.workspacePins.filter(({ id: name }) => name === 'tally').map(({ pin }) => pin), [1, 2, 3])
+  const view = await rig.get('/threads/' + id + '/workspaces/tally/changeset')
+  assert.deepEqual(view.files[0].keys, [{ path: '/counters/runs', before: 4, after: 5 }], 'the rework counts once, not on top of the rejected edit')
+})

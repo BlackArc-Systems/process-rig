@@ -96,7 +96,7 @@ mounts:
 
 Inside the container the copy is at `$BEHAVIOR_MOUNTS/<name>`. To change a state file, write `out/state.json` as a list of `{ mount, file, ops }`. To replace a plain file, write it to `out/mounts/<name>/<path>`. A path outside the edit list fails the stage. A stage that edits a mount always runs; it is never served from the cache. A behavior input can read a state value with `with: { runs: { state: tally, file: state.json, path: /counters/runs } }`. A data test (`if`) cannot read state; route on a stage record instead.
 
-`repin: [tally]` on a stage takes a new pin before it runs. It is refused once the run has edits, except after a conflict.
+`repin: [tally]` on a stage takes a new pin before it runs. It is refused once the run has edits, except after a conflict or a rejected changeset. Without `repin`, rework after a rejection builds on the edited copy.
 
 ## Write back
 
@@ -123,6 +123,7 @@ to:
 | `conflict` | A key or plain file changed live in the same place, or the merge broke the schema. Nothing was written. `conflicts` lists the keys. |
 | `refused` | A secret shape, a missing approval, a path outside `include`, or a replaced plain file in `auto` mode. |
 | `skipped` | The `if` test was false. |
+| `rejected` | The gate returned the work. The next `repin` starts again from the live bytes. |
 
 `increment` and `append` merge with live changes to the same key: two runs that each add 1 add 2. A retry after a crash finishes the write once, from a journal in the run folder. Each write-back adds one `workspace.writeback` audit row with the run ID, base version, changeset ID, paths and key paths, never values.
 

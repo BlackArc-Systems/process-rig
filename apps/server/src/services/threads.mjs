@@ -889,7 +889,11 @@ export function createThreads(config, factories, store) {
     const next = fromState({ ...thread,
       ...(approved && thread.mode === 'model' && revision > 1 && { reviewToApply: review.id }),
       ...(approved && pendingHere.length && leavesStage && { writebackToApply: { stageId: thread.stageId, gateId } }),
-      ...(!approved && pendingHere.length && { pendingWriteback: Object.fromEntries(Object.entries(thread.pendingWriteback).filter(([, pending]) => pending.stageId !== thread.stageId)) }),
+      ...(!approved && pendingHere.length && {
+        pendingWriteback: Object.fromEntries(Object.entries(thread.pendingWriteback).filter(([, pending]) => pending.stageId !== thread.stageId)),
+        writebackResults: { ...(thread.writebackResults ?? {}), ...Object.fromEntries(pendingHere.map(([id, pending]) =>
+          [id, { status: 'rejected', changeset: pending.changeset.id, files: 0, keys: 0, conflicts: [] }])) },
+      }),
     }, nextState)
     if (next.writebackToApply && next.status === 'waiting') next.status = 'queued'
     // A final-stage gate can complete without another worker. Export its patch in the queue.

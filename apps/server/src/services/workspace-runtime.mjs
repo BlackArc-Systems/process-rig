@@ -108,8 +108,9 @@ export function createWorkspaceRuntime({ config, runData }) {
       let pins = thread.workspacePins ?? []
       for (const id of stage.repin ?? []) {
         if (closed(thread, id)) throw new Error(stage.name + ': workspace ' + id + ' was already written back')
-        const afterConflict = thread.writebackResults?.[id]?.status === 'conflict'
-        if (!afterConflict && await edited(thread, id)) {
+        // After a conflict or a rejected changeset, the edits are not wanted: the stage starts again from live bytes.
+        const startOver = ['conflict', 'rejected'].includes(thread.writebackResults?.[id]?.status)
+        if (!startOver && await edited(thread, id)) {
           throw new Error(stage.name + ': repin of workspace ' + id + ' is refused because this run already edited its copy')
         }
         const number = pins.filter((item) => item.id === id).length + 1
