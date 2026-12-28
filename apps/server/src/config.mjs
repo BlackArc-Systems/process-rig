@@ -13,6 +13,7 @@ import { readSharedRegistrations } from '../../../packages/ofs-loader/src/shared
 import { readRepositoryBindings } from '../../../packages/factory-policy/src/repositories.mjs'
 import { readWebhookSecrets, readRunnerImages } from '../../../packages/factory-policy/src/index.mjs'
 import { readBehaviorRunners } from '../../../packages/sandbox/src/behavior.mjs'
+import { readWorkspaces } from '../../../packages/workspaces/src/index.mjs'
 
 export const root = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -50,6 +51,7 @@ export function readConfig(env = process.env) {
     throw new Error('Invalid BSF_RUNNER_IMAGE')
   }
   const githubDefaults = readGitHubConfig(env, projects, { allowIncomplete: true })
+  const dataDir = resolve(env.BSF_DATA_DIR || '.blackarc')
   return {
     behaviorRunners: readBehaviorRunners(env), hostSecret: (name) => typeof env[name] === 'string' && env[name].length > 0,
     runnerImage, runnerImages: readRunnerImages(env), remoteRunner: remoteRunnerConfig(env),
@@ -64,7 +66,7 @@ export function readConfig(env = process.env) {
     host, port, token, projects, concurrency,
     workerTimeoutMinutes: readWorkerTimeout(env), modelIdleTimeoutMs: readModelIdleTimeout(env),
     secureCookie: env.BSF_SECURE_COOKIE === 'true',
-    dataDir: resolve(env.BSF_DATA_DIR || '.blackarc'),
+    dataDir, workspaces: readWorkspaces(env, projects, dataDir),
     factoryDir: resolve(env.BSF_FACTORY_DIR || resolve(root, 'factories/minimal')),
     codingTemplateDir: env.BSF_CODING_TEMPLATE_DIR ? resolve(env.BSF_CODING_TEMPLATE_DIR) : null,
     webDir: resolve(root, 'apps/web/dist'),
