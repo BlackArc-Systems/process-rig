@@ -54,6 +54,9 @@ test('a run pins its workspaces when it starts and reads the pinned bytes after 
     const rig = await startWorkspaceApp(t, { factoryDir, dataDir: join(root, 'data'), image, model, workspaces: {
       notes: { path: notes, include: ['*.md'], write: 'read' },
       tally: { path: tally, include: ['state.json'], write: 'gate', history: 'backup', backupDir: join(root, 'backups') } } })
+    const summary = await rig.get('/factory')
+    assert.deepEqual(summary.workspaces.map(({ id: name, write, bound }) => [name, write, bound]), [['notes', 'read', true], ['tally', 'gate', true]])
+    assert.ok(!JSON.stringify(summary).includes(tally), 'the factory summary never shows a host path')
     const id = await rig.start()
     const waiting = await rig.waitFor(id, 'waiting')
     assert.deepEqual(waiting.workspacePins.map(({ id: name, pin }) => [name, pin]), [['notes', 1], ['tally', 1]])

@@ -146,6 +146,13 @@ function factorySummary(definition, config, factoryId) {
       const unavailableReason = runnerUnavailable(runner, config)
       return { ...runner, available: !unavailableReason, unavailableReason }
     }),
+    // Workspaces show their mode and whether the host bound them; never the host path.
+    workspaces: (definition.workspaces ?? []).map((workspace) => {
+      const binding = config.workspaces?.get(workspace.id)
+      return { id: workspace.id, purpose: workspace.purpose, write: workspace.write, readers: workspace.readers, editors: workspace.editors,
+        state: workspace.state.map(({ file }) => file), bound: Boolean(binding), private: Boolean(binding?.private),
+        history: binding?.history ?? null }
+    }),
     webhooks: (definition.webhooks ?? []).map((webhook) => ({
       ...webhook, configured: supportsWebhook(webhook) && Boolean(config.webhookSecrets?.has(webhook.secretName)),
       path: `${apiPrefix}/webhooks/${factoryId}/${webhook.id}`,

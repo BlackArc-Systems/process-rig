@@ -60,3 +60,24 @@ test('the bench scorer separates a misnamed quote file from math errors', async 
   assert.deepEqual(scoreRun(clean.expected, 'gate', good + '\nUnit cost USD 12.00'), ['cost-leak'])
   assert.deepEqual(scoreRun(clean.expected, 'needs-input', null), ['outcome'])
 })
+
+test('the bench binds workspaces to copies of the factory fixtures and refuses a folder under ~/.claude', async (t) => {
+  const { mkdtemp, mkdir, readFile, rm, writeFile } = await import('node:fs/promises')
+  const { tmpdir, homedir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { benchWorkspaces } = await import('../scripts/bench-factory.mjs')
+  const root = await mkdtemp(join(tmpdir(), 'processrig-bench-ws-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const factory = join(root, 'factory')
+  await mkdir(join(factory, 'fixtures', 'workspaces', 'tally'), { recursive: true })
+  await writeFile(join(factory, 'fixtures', 'workspaces', 'tally', 'state.json'), '{"counters":{"runs":0}}\n')
+  const definition = { workspaces: [{ id: 'tally', write: 'gate', state: [{ file: 'state.json' }] }] }
+  const bindings = JSON.parse(await benchWorkspaces(definition, factory, join(root, 'data')))
+  assert.equal(bindings.tally.write, 'gate')
+  assert.ok(bindings.tally.path.startsWith(join(root, 'data')), 'the bench writes to a copy, never the fixture')
+  assert.equal(await readFile(join(bindings.tally.path, 'state.json'), 'utf8'), '{"counters":{"runs":0}}\n')
+  assert.equal(await benchWorkspaces({ workspaces: [] }, factory, join(root, 'data')), undefined)
+  await assert.rejects(benchWorkspaces(definition, factory, join(homedir(), '.claude', 'bench')), /\.claude/)
+  await assert.rejects(benchWorkspaces({ workspaces: [{ id: 'other', write: 'read', state: [] }] }, factory, join(root, 'data')),
+    /fixtures\/workspaces\/other/)
+})

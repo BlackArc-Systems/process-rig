@@ -2,9 +2,9 @@
 // Bench a quoting factory against the five recorded RFQs.
 // Starts its own ProcessRig instance (never the service) on --port with its own data folder,
 // plus the loopback ERP stub, then runs each RFQ --runs times up to the approval gate.
-import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { cp, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { homedir, tmpdir } from 'node:os'
+import { join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -25,6 +25,25 @@ const erpTool = (url) => ({
     },
   },
 })
+
+// A factory with persistent workspaces benches on copies of fixtures/workspaces/<id>, never on real folders.
+// Returns the BSF_WORKSPACES value, or undefined when the factory declares no workspace.
+export async function benchWorkspaces(definition, factoryDir, dataDir) {
+  if (!definition.workspaces?.length) return undefined
+  const guarded = resolve(homedir(), '.claude')
+  const inside = (path) => { const part = relative(guarded, resolve(path)); return part === '' || (!part.startsWith('..') && !part.startsWith(sep)) }
+  if (inside(dataDir) || inside(factoryDir)) throw new Error('The bench never reads or writes a folder under ~/.claude')
+  const bindings = {}
+  for (const workspace of definition.workspaces) {
+    const fixture = join(factoryDir, 'fixtures', 'workspaces', workspace.id)
+    if (!(await stat(fixture).catch(() => null))?.isDirectory()) throw new Error('Workspace ' + workspace.id + ' needs fixtures/workspaces/' + workspace.id)
+    const copy = join(dataDir, 'bench-workspaces', workspace.id)
+    await rm(copy, { recursive: true, force: true })
+    await cp(fixture, copy, { recursive: true })
+    bindings[workspace.id] = { path: copy, include: ['**'], write: workspace.write, history: 'backup', backupDir: join(dataDir, 'bench-backups') }
+  }
+  return JSON.stringify(bindings)
+}
 
 export function requestText(rfq) {
   return 'Customer email (request evidence):\n\n' + rfq.email.trim() + '\n\n' + rfq.policy
@@ -146,7 +165,10 @@ async function main() {
   const factoryDir = await prepareFactory(resolve(root, values.factory), values['custom-tool'])
   const { readConfig } = await import('../apps/server/src/config.mjs')
   const { startServer } = await import('../apps/server/src/index.mjs')
+  const { loadFactory } = await import('../packages/ofs-loader/src/index.mjs')
+  const workspaces = await benchWorkspaces(await loadFactory(factoryDir), resolve(root, values.factory), dataDir)
   const config = readConfig({
+    ...(workspaces && { BSF_WORKSPACES: workspaces }),
     ...Object.fromEntries(Object.entries(process.env).filter(([key]) => key.startsWith('BSF_BEHAVIOR') || key === 'BSF_RUNNER_IMAGES')),
     BSF_PORT: String(port), BSF_DATA_DIR: dataDir, BSF_FACTORY_DIR: factoryDir,
     BSF_PROVIDERS: JSON.stringify({ bench: { type: 'openai', baseUrl: values['model-url'], defaultModel: values.model, maxOutputTokens: 16384 } }),

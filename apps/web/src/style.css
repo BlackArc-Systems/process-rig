@@ -300,6 +300,13 @@ kbd { font-size: 10px; line-height: 1.2; padding: 3px 5px; border: 1px solid var
 .gate-box { display: grid; position: relative; justify-items: start; gap: 12px; padding: 16px; border: 1px solid color-mix(in srgb,var(--amber) 47%,var(--line)); border-left: 3px solid var(--amber); border-radius: 9px; background: var(--amber-surface); }
 .gate-box .eyebrow,.decision-record { color: var(--amber); }
 .gate-box h2 { font-size: 22px; }
+.writeback-changes { display: grid; gap: 8px; width: 100%; }
+.writeback-changes h3 small { font-weight: 400; color: var(--muted, inherit); }
+.writeback-changes table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.writeback-changes th, .writeback-changes td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.writeback-changes pre.diff { max-height: 320px; overflow: auto; font-size: 12px; white-space: pre-wrap; }
+.workspace-pins .badge.conflict, .workspace-pins .badge.refused { color: var(--red, #b42318); }
+.workspace-pins .badge.applied { color: var(--green, #067647); }
 .gate-box label,.gate-box textarea { width: 100%; }
 .gate-box textarea { display: block; padding: 10px; border: 1px solid var(--strong); border-radius: 7px; background: var(--surface); }
 .gate-actions { display: flex; justify-self: end; justify-content: flex-end; flex-wrap: wrap; gap: 7px; }
