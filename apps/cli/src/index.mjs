@@ -12,7 +12,37 @@ const usage = [
   'Usage: npm run validate -- [factory-directory] [--json]',
   '       node apps/cli/src/index.mjs behavior run <behavior-directory> --input <input.json> [--responses <file>] [--phase plan|run] [--image <image> | --no-sandbox]',
   '       node apps/cli/src/index.mjs behavior test <behavior-directory> [--image <image> | --no-sandbox] [--json]',
+  '         behavior run and test take --mount <name>=<folder> (repeat it) for a behavior with mounts',
+  '       node apps/cli/src/index.mjs workspace diff <thread-id> <workspace-id> [--data-dir <BSF_DATA_DIR>]',
 ].join('\n')
+
+// --mount state=/path/to/folder. A run without it gets an empty folder for that mount.
+function readMounts(values) {
+  const mounts = {}
+  for (const item of values.mount ?? []) {
+    const match = /^([a-z][a-z0-9_-]{0,31})=(.+)$/.exec(item)
+    if (!match) throw new Error('--mount takes name=folder')
+    mounts[match[1]] = resolve(match[2])
+  }
+  return mounts
+}
+
+async function workspaceCommand(action, threadId, workspaceId, values) {
+  if (action !== 'diff' || !/^[\w-]{1,100}$/.test(threadId ?? '') || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(workspaceId ?? '')) {
+    console.error(usage)
+    return 2
+  }
+  const dataDir = resolve(values['data-dir'] ?? process.env.BSF_DATA_DIR ?? '.blackarc')
+  const changeset = JSON.parse(await readFile(resolve(dataDir, 'workspaces', threadId, 'pinned', workspaceId, 'changeset.json'), 'utf8'))
+  if (values.json) { console.log(JSON.stringify(changeset, null, 2)); return 0 }
+  console.log(changeset.id + ' on ' + changeset.baseVersion + ' (stage ' + changeset.stage + ')')
+  for (const file of changeset.files) {
+    console.log('\n' + file.path + (file.kind === 'state' ? ' (state)' : ' (' + file.change + ')'))
+    if (file.kind === 'state') for (const key of file.keys) console.log('  ' + key.path + ': ' + JSON.stringify(key.before) + ' -> ' + JSON.stringify(key.after))
+    else console.log(file.diff)
+  }
+  return 0
+}
 const defaultFactory = fileURLToPath(new URL('../../../factories/minimal/', import.meta.url))
 
 async function behaviorCommand(action, path, values) {
@@ -35,13 +65,16 @@ async function behaviorCommand(action, path, values) {
     }
     const input = JSON.parse(await readFile(values.input, 'utf8'))
     const responses = values.responses ? JSON.parse(await readFile(values.responses, 'utf8')) : undefined
-    const result = await runBehavior({ behavior, input, responses, phase: values.phase ?? 'run', image, sandbox, signal })
+    const mounts = readMounts(values)
+    const result = await runBehavior({ behavior, input, responses, phase: values.phase ?? 'run', image, sandbox, signal, mounts })
     console.log(JSON.stringify({ behavior: behavior.id, version: behavior.version, digest: behavior.digest,
       ...(result.plan ? { plan: result.plan } : { output: result.output }), files: result.files.map(({ path }) => path),
+      ...(result.mountFiles?.length && { mountFiles: result.mountFiles.map(({ mount, path }) => mount + '/' + path) }),
+      ...(result.stateOps?.length && { stateOps: result.stateOps }),
       durationMs: result.durationMs }, null, 2))
     return 0
   }
-  const results = await testBehavior({ behavior, image, sandbox, signal })
+  const results = await testBehavior({ behavior, image, sandbox, signal, mountDirs: readMounts(values) })
   const passed = results.filter(({ pass }) => pass).length
   if (values.json) console.log(JSON.stringify({ behavior: behavior.id, version: behavior.version, results }, null, 2))
   else {
@@ -64,6 +97,8 @@ async function main() {
         phase: { type: 'string' },
         image: { type: 'string' },
         'no-sandbox': { type: 'boolean' },
+        mount: { type: 'string', multiple: true },
+        'data-dir': { type: 'string' },
       },
     })
   } catch (error) {
@@ -77,6 +112,13 @@ async function main() {
   }
   if (command === 'behavior') {
     try { return await behaviorCommand(path, extra[0], values) }
+    catch (error) {
+      console.error(error.message)
+      return 1
+    }
+  }
+  if (command === 'workspace') {
+    try { return await workspaceCommand(path, extra[0], extra[1], values) }
     catch (error) {
       console.error(error.message)
       return 1
