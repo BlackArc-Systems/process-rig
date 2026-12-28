@@ -12,7 +12,7 @@ const maxPatch = 8 * 1024 * 1024
 // Background maintenance leaves short-lived lock files that would break a workspace checkpoint.
 async function git(args, cwd, signal, indexFile) {
   return execute('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', ...args], {
-    cwd, signal, maxBuffer: maxPatch, timeout: 45_000, encoding: 'buffer',
+    cwd, signal, maxBuffer: maxPatch, timeout: args[0] === 'clone' ? 0 : 45_000, encoding: 'buffer',
     env: {
       PATH: process.env.PATH,
       GIT_CONFIG_NOSYSTEM: '1',
@@ -70,10 +70,18 @@ export function workspacePath(dataDir, id) {
   return join(dataDir, 'workspaces', id, 'repo')
 }
 
-export async function exportPatch(repo, signal, indexFile) {
+export async function exportPatch(repo, signal, indexFile, base = 'HEAD') {
   await git(['add', '-A', '--', '.'], repo, signal, indexFile)
-  const { stdout } = await git(['diff', '--cached', '--no-ext-diff', '--no-textconv', '--binary', '--full-index', 'HEAD', '--'], repo, signal, indexFile)
+  const { stdout } = await git(['diff', '--cached', '--no-ext-diff', '--no-textconv', '--binary', '--full-index', base, '--'], repo, signal, indexFile)
   return stdout
+}
+
+// A parallel copy commits the pending work as its own baseline. This ref keeps the commit the run started from.
+const runBase = 'refs/processrig/run-base'
+
+async function runBaseCommit(repo, signal) {
+  const { stdout } = await git(['for-each-ref', '--format=%(objectname)', runBase], repo, signal)
+  return stdout.toString().trim() || (await git(['rev-parse', 'HEAD'], repo, signal)).stdout.toString().trim()
 }
 
 export async function inspectWorkspacePatch(repo, signal) {
@@ -81,7 +89,7 @@ export async function inspectWorkspacePatch(repo, signal) {
   const index = join(scratch, 'index')
   try {
     await git(['read-tree', 'HEAD'], repo, signal, index)
-    return await exportPatch(repo, signal, index)
+    return await exportPatch(repo, signal, index, await runBaseCommit(repo, signal))
   } finally {
     await rm(scratch, { recursive: true, force: true })
   }
@@ -112,6 +120,7 @@ export async function applyWorkspacePatch(repo, patch, path, signal) {
 
 export async function parallelBaseline(repo, original, pending, path, signal) {
   await git(['clone', '--no-local', '--no-recurse-submodules', '--no-tags', '--', original, repo], original, signal)
+  await git(['update-ref', runBase, await runBaseCommit(original, signal)], repo, signal)
   await applyWorkspacePatch(repo, pending, path, signal)
   await git(['-c', 'user.name=BlackArc', '-c', 'user.email=factory@localhost',
     'commit', '--allow-empty', '-m', 'Parallel workspace baseline'], repo, signal)
