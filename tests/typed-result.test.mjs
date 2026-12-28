@@ -132,6 +132,15 @@ test('a long typed result is shown whole, so the page can lay it out', async (t)
   assert.deepEqual(JSON.parse(thread.outputs[0].text), thread.data[0].value)
 })
 
+test('a finished run starts again through the API', async (t) => {
+  const { request, settle } = await setup(t)
+  const first = await settle((await request('/threads', { title: 'demo', prompt: 'Anything.' })).id)
+  assert.equal(first.canRunAgain, true)
+  const again = await request('/threads/' + first.id + '/run-again', {})
+  assert.ok(again.id && again.id !== first.id, JSON.stringify(again))
+  assert.equal((await settle(again.id)).prompt, first.prompt)
+})
+
 test('an invalid typed result gets one retry with the error, then the stage fails', async (t) => {
   const seen = {}
   const { request, settle } = await setup(t, { model: fixtureModel(seen) })

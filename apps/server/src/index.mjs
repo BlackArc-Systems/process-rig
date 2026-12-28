@@ -565,7 +565,7 @@ export async function startServer(config = readConfig()) {
     // The frozen diff of a persistent workspace, read from the run's folder for the gate view and the inspector.
     const changeset = /^\/api\/v1\/threads\/([\w-]{1,100})\/workspaces\/([a-zA-Z0-9][a-zA-Z0-9_.-]{0,63})\/changeset$/.exec(pathname)
     if (changeset && method === 'GET') return json(response, 200, await threads.workspaceChangeset(changeset[1], changeset[2]))
-    const match = /^\/api\/v1\/threads\/([\w-]{1,100})(?:\/(gate|cancel|messages|patch|spec|delivery|file|review|input|retry-stage|failed-patch))?$/.exec(pathname)
+    const match = /^\/api\/v1\/threads\/([\w-]{1,100})(?:\/(gate|cancel|messages|patch|spec|delivery|file|review|input|retry-stage|run-again|failed-patch))?$/.exec(pathname)
     if (!match) throw new HttpError(404, 'Endpoint not found')
     const [, id, action] = match
     if (method === 'GET' && action === undefined) return json(response, 200, threads.get(id, { reveal: url.searchParams.get('reveal') === '1' }))
