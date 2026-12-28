@@ -86,7 +86,7 @@ function demoOutput(worker, thread) {
 export async function runWorker({ config, worker, stage, thread, repo, attachedRepositories, hooks, delegate, delegates = [],
   canRequestInput = false, operatorInputs, requiresSpecApproval = false,
   signal, onTrace, onLifecycle, runnerImage, remoteRunner, composioConfig, httpToolConfig, mcpConfig, specPath, preparingSpec = false, artifactRevision,
-  produces, stageData, onTypedResult, reserveWrite, releaseWrite,
+  produces, stageData, onTypedResult, reserveWrite, releaseWrite, stageTools = [],
   defaultTimeoutMinutes = null, modelIdleMs = defaultModelIdleMinutes * 60_000 }) {
   if (!config) {
     await delay(230, undefined, { signal })
@@ -144,7 +144,10 @@ export async function runWorker({ config, worker, stage, thread, repo, attachedR
       const scopedWrites = artifactRevision ? writeTools.filter(({ function: tool }) => tool.name === 'write_file') : writeTools
       const workspaceTools = [...readAccess, ...(repo && !artifactRevision ? [diffTool] : []),
         ...(canWrite ? scopedWrites : []), ...(canVerify ? [verificationTool] : [])]
-      const tools = [...workspaceTools.filter((entry) => allowed(entry.function.name)), ...integrationTools.map(({ definition }) => definition)]
+      // Persistent workspace tools: asked for by name on this stage (x-blackarc.workspaces), not by the tools list.
+      const workspaceCalls = new Map(artifactRevision ? [] : stageTools.map(({ definition, execute }) => [definition.function.name, execute]))
+      const tools = [...workspaceTools.filter((entry) => allowed(entry.function.name)), ...integrationTools.map(({ definition }) => definition),
+        ...(artifactRevision ? [] : stageTools.map(({ definition }) => definition))]
       tools.push(...[...scripts.values()].map(runnerToolDefinition))
       const canPause = canRequestInput
       if (canPause) tools.push(inputTool)
@@ -272,6 +275,11 @@ export async function runWorker({ config, worker, stage, thread, repo, attachedR
               throw new WorkerInputRequired(redact(args.question.trim()), redact(args.reason.trim()), stage.id, worker.id)
             } else if (call.name === 'delegate_worker') {
               content = await delegate(args, deadline)
+              ok = true
+            } else if (workspaceCalls.has(call.name)) {
+              const result = await workspaceCalls.get(call.name)(args, deadline)
+              content = result.content
+              evidence = result.evidence
               ok = true
             } else if (integrations.has(call.name)) {
               content = await integrations.get(call.name)(args, deadline)

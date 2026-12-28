@@ -97,7 +97,8 @@ test('a worker stage gets read tools only for the workspaces it lists',
     const intake = model.requests.findIndex(({ messages }) => messages.some(({ content }) => content?.includes('Read the request and the notes.')))
     const confirm = model.requests.findIndex(({ messages }) => messages.some(({ content }) => content?.includes('Show the changes.')))
     console.log('intake tools:', tools(intake).join(', '), '| confirm tools:', tools(confirm).join(', '))
-    assert.deepEqual(tools(intake).filter((name) => /^(workspace_|state_)/.test(name)), ['workspace_list', 'workspace_read', 'workspace_search', 'state_get'])
+    assert.deepEqual(tools(intake).filter((name) => /^(workspace_|state_)/.test(name)), ['workspace_list', 'workspace_read', 'workspace_search'],
+      'state_get comes only with a workspace that declares state files')
     assert.deepEqual(tools(confirm).filter((name) => /^(workspace_|state_)/.test(name)), [])
     assert.equal(read.text, 'remember the milk\n')
     const trace = rig.store.events(id).find(({ type, data }) => type === 'tool.finished' && data.name === 'workspace_read')

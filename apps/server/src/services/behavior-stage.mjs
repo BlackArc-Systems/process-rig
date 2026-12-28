@@ -1,6 +1,7 @@
 // Run one behavior stage of a thread: build the input from data, pre-flight on the host,
 // reuse a cached result for the same code and input, run in the locked container, save the record.
-import { builtinData, folderDigest, isDataRef } from '../../../../packages/behaviors/src/manifest.mjs'
+import { builtinData, folderDigest, isDataRef, isStateRef } from '../../../../packages/behaviors/src/manifest.mjs'
+import { workspaceRunData } from './workspace-runtime.mjs'
 import { pointerGet } from '../../../../packages/run-data/src/index.mjs'
 import { checkHookPolicies } from '../../../../packages/factory-policy/src/hooks.mjs'
 import { checkBehaviorInput, inputsDigest, runBehavior } from '../../../../packages/sandbox/src/behavior.mjs'
@@ -13,6 +14,7 @@ export function builtinRunData(thread) {
     'run.event': thread.eventContext ?? null,
     'run.gates': thread.state.history.flatMap(({ stageId, decisions }) => decisions.map((decision) => ({ stageId, ...decision }))),
     'run.git': thread.runGit ?? null,
+    ...workspaceRunData(thread),
   }
 }
 
@@ -25,10 +27,10 @@ export function readDataValue(data, thread, reference) {
   return data.resolve(thread.id, reference)
 }
 
-export function behaviorInput(stage, thread, data) {
+export function behaviorInput(stage, thread, data, stateValues = {}) {
   const input = {}
   for (const [key, value] of Object.entries(stage.behavior.with)) {
-    try { input[key] = isDataRef(value) ? readDataValue(data, thread, value) : value }
+    try { input[key] = isStateRef(value) ? stateValues[key] : isDataRef(value) ? readDataValue(data, thread, value) : value }
     catch (error) { throw new Error(stage.name + ': input ' + key + ' is unavailable. ' + error.message) }
   }
   return input
@@ -39,7 +41,7 @@ export function behaviorImage(config, runner) {
   return image && config.runnerImages?.has(image) ? image : null
 }
 
-export async function executeBehaviorStage({ stage, thread, repo, signal, config, data, hooks, trace, connect }) {
+export async function executeBehaviorStage({ stage, thread, repo, signal, config, data, hooks, trace, connect, workspaces, isPrivate = false }) {
   const { manifest, data: name } = stage.behavior
   if (folderDigest(manifest.code) !== manifest.digest) throw new Error(stage.name + ': the behavior code does not match its recorded digest')
   checkHookPolicies(hooks, 'behavior:' + manifest.id, undefined)
@@ -47,8 +49,16 @@ export async function executeBehaviorStage({ stage, thread, repo, signal, config
   if (repo && Object.values(stage.behavior.with).some((value) => isDataRef(value) && value.from === 'run.git')) {
     thread = { ...thread, runGit: await workspaceGit(repo, signal) }
   }
-  const input = behaviorInput(stage, thread, data)
+  const usesWorkspaces = Boolean(workspaces) && thread.mode !== 'demo' && (Object.keys(stage.behavior.mounts ?? {}).length > 0 ||
+    Object.values(stage.behavior.with).some(isStateRef))
+  // A demo run takes no copy, so a state value comes from the behavior's first fixture.
+  const stateValues = usesWorkspaces ? await workspaces.stateValues(thread, stage)
+    : Object.fromEntries(Object.entries(stage.behavior.with).filter(([, value]) => isStateRef(value)).map(([key]) => [key, manifest.fixtures[0].input[key]]))
+  const input = behaviorInput(stage, thread, data, stateValues)
   checkBehaviorInput(manifest, input)
+  const mounts = usesWorkspaces ? workspaces.mounts(thread, stage) : undefined
+  const mountDigests = usesWorkspaces && mounts && Object.keys(mounts).length ? await workspaces.mountDigests(thread, stage) : undefined
+  const edits = Object.values(manifest.mounts ?? {}).some(({ edit }) => edit?.length)
   const missingSecret = manifest.secrets.find((secret) => !config.hostSecret?.(secret))
   if (missingSecret) throw new Error(stage.name + ': set the host secret ' + missingSecret + ' before this behavior runs')
   const image = behaviorImage(config, manifest.runner)
@@ -59,38 +69,44 @@ export async function executeBehaviorStage({ stage, thread, repo, signal, config
   let responses, calls = 0
   if (manifest.connections.length && !demo) {
     const writes = manifest.effects !== 'write' ? null : writeJournal({ stage, thread, data, input, trace })
-    const planned = await runBehavior({ behavior: manifest, input, phase: 'plan', image, workspace: repo, signal })
+    const planned = await runBehavior({ behavior: manifest, input, phase: 'plan', image, workspace: repo, mounts, mountDigests, signal })
     ;({ responses, calls } = await connect(manifest, planned.plan, signal, writes ?? {}))
     writes?.finish(calls)
   }
-  const key = inputsDigest(input, responses)
+  const key = inputsDigest(input, responses, mountDigests)
   // A short copy of the input for the trace view. The full input is reproducible from its digest's sources.
+  // A stage on a private workspace keeps the input digest only.
   const shown = JSON.stringify(input)
   const base = { stageId: stage.id, worker: stage.worker, behavior: manifest.id, version: manifest.version, digest: manifest.digest, dataName: name,
-    input: shown.length > 4000 ? shown.slice(0, 4000) + '…' : shown }
-  const cached = data.cached(thread.id, name, manifest.digest, key)
+    ...(isPrivate ? { inputDigest: key } : { input: shown.length > 4000 ? shown.slice(0, 4000) + '…' : shown }),
+    ...(mountDigests && { mounts: mountDigests }) }
+  // A stage that edits a mount always runs: its edits live in the run copy, not in a saved record.
+  const cached = edits && mounts ? null : data.cached(thread.id, name, manifest.digest, key)
   if (cached && cached.demo === demo) {
     await copyFiles(repo, cached.files)
     trace('behavior.finished', manifest.id + '@' + manifest.version + ' reused its saved result',
       { ...base, exitCode: 0, durationMs: 0, cached: true, demo, dataVersion: cached.version })
     return summary(manifest, cached)
   }
-  let output, files = [], exitCode = 0, durationMs = 0
+  let output, files = [], exitCode = 0, durationMs = 0, mountFiles = [], stateOps = []
   if (demo) {
     output = manifest.fixtures[0].expected
   } else {
-    const result = await runBehavior({ behavior: manifest, input, responses, image, workspace: repo, signal })
-    ;({ output, files, exitCode, durationMs } = result)
+    const result = await runBehavior({ behavior: manifest, input, responses, image, workspace: repo, mounts, mountDigests, signal })
+    ;({ output, files, exitCode, durationMs, mountFiles, stateOps } = result)
   }
+  // The returned mount files and state operations go into the work copy, checked against each schema.
+  const changed = usesWorkspaces && (mountFiles.length || stateOps.length)
+    ? await workspaces.applyBehaviorChanges(thread, stage, { files: mountFiles, ops: stateOps }) : []
   const record = data.save(thread.id, name, output, {
     producer: 'behavior', behavior: manifest.id, behaviorVersion: manifest.version, digest: manifest.digest,
     sourceCommit: manifest.sourceCommit, inputsDigest: key, attempt: (data.find(thread.id, name)?.version ?? 0) + 1,
-    demo, files, schema: manifest.outputs,
+    demo, files, schema: manifest.outputs, ...(isPrivate && { private: true }),
   })
   await copyFiles(repo, files)
   trace('behavior.finished', manifest.id + '@' + manifest.version + (demo ? ' returned its demo fixture' : ' finished'),
     { ...base, exitCode, durationMs, cached: false, demo, dataVersion: record.version, files: files.map(({ path }) => path),
-      ...(manifest.connections.length && { calls }) })
+      ...(changed.length && { workspaceChanges: changed }), ...(manifest.connections.length && { calls }) })
   return summary(manifest, record)
 }
 
