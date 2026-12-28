@@ -158,24 +158,44 @@ export async function openFactories(dataDir, configuredDirectory, starterDirecto
     if (!revision) continue
     if (!revisionPattern.test(revision)) throw new Error('Invalid factory revision for ' + entry.name)
     const source = join(path, 'revisions', revision)
-    const pins = await readPins(source)
-    entries.set(entry.name, { definition: await loadFactory(source, { sharedSources, pins }), directory: source, revision, editable: true })
+    entries.set(entry.name, await openStored(source, revision))
   }
   const updating = new Set()
 
-  function get(id = 'default') {
+  // A stored factory that no longer loads (a shared behavior major is gone, say) stays listed as unavailable
+  // with the loader's reason. Its source, history and import still work, so a new revision can repair it.
+  async function openStored(source, revision) {
+    try {
+      const pins = await readPins(source)
+      return { definition: await loadFactory(source, { sharedSources, pins }), directory: source, revision, editable: true }
+    } catch (error) {
+      const name = await readFile(join(source, 'factory.yaml'), 'utf8').then((text) => parse(text)?.name, () => undefined)
+      return { definition: null, name: typeof name === 'string' ? name : undefined, directory: source, revision, editable: true,
+        unavailable: String(error.message).replaceAll(source + '/', '').replace(/\.?$/, '.') }
+    }
+  }
+
+  function stored(id) {
     const entry = entries.get(id)
     if (!entry) throw new HttpError(404, 'Factory not found')
     return entry
   }
 
+  function get(id = 'default') {
+    const entry = stored(id)
+    if (entry.unavailable) {
+      throw new HttpError(409, 'Factory ' + id + ' is unavailable: ' + entry.unavailable + ' Import a fixed source to repair it.')
+    }
+    return entry
+  }
+
   async function source(id) {
-    const { directory, revision, editable } = get(id)
+    const { directory, revision, editable } = stored(id)
     return { files: await readSources(directory), revision, editable }
   }
 
   async function savedDirectory(id, revision) {
-    const entry = get(id)
+    const entry = stored(id)
     if (revision === entry.revision) return entry.directory
     if (!entry.editable || typeof revision !== 'string' || !revisionPattern.test(revision)) {
       throw new HttpError(404, 'Factory revision not found')
@@ -190,7 +210,7 @@ export async function openFactories(dataDir, configuredDirectory, starterDirecto
   }
 
   async function history(id) {
-    const { revision, editable } = get(id)
+    const { revision, editable } = stored(id)
     const root = join(directory, id, 'revisions')
     const names = editable ? (await readdir(root)).filter((name) => revisionPattern.test(name)) : [revision]
     const revisions = await Promise.all(names.map(async (idOfRevision) => ({
@@ -202,7 +222,7 @@ export async function openFactories(dataDir, configuredDirectory, starterDirecto
   }
 
   async function restore(id, { target, revision }) {
-    const entry = get(id)
+    const entry = stored(id)
     if (!entry.editable) throw new HttpError(403, 'This factory is managed on disk.')
     if (entry.revision !== revision || updating.has(id)) throw new HttpError(409, 'Factory source changed. Reload before restoring.')
     updating.add(id)
@@ -283,7 +303,7 @@ export async function openFactories(dataDir, configuredDirectory, starterDirecto
   }
 
   async function update(id, { files, revision }) {
-    const entry = get(id)
+    const entry = stored(id)
     if (!entry.editable) throw new HttpError(403, 'This factory is managed on disk. Create an editable factory to make changes in Studio.')
     if (revision !== entry.revision || updating.has(id)) throw new HttpError(409, 'Factory source changed. Reload before saving.')
     checkFiles(files)
@@ -397,5 +417,9 @@ export async function openFactories(dataDir, configuredDirectory, starterDirecto
   }
 
   return { get, source, history, historicalSource, restore, create, update, assignModel, saveAutomation, updateAutomation, saveMcp,
-    list: () => [...entries].map(([id, { definition, editable }]) => ({ id, name: definition.name, editable })) }
+    // Loaded factories only: the scheduler, evaluations and hook targets need a definition.
+    list: () => [...entries].filter(([, { unavailable }]) => !unavailable)
+      .map(([id, { definition, editable }]) => ({ id, name: definition.name, editable })),
+    catalog: () => [...entries].map(([id, { definition, name, editable, unavailable }]) => unavailable
+      ? { id, name: name ?? id, editable, unavailable } : { id, name: definition.name, editable }) }
 }
