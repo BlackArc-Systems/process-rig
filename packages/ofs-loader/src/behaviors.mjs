@@ -26,8 +26,8 @@ export function checkReference(value, label) {
 export async function compileBehaviorStage(id, spec, context) {
   const location = 'Stage ' + id;
   if (!spec || typeof spec !== 'object' || Array.isArray(spec) ||
-      Object.keys(spec).some((key) => !['use', 'with', 'save'].includes(key))) {
-    throw new Error(location + ': x-blackarc.behavior takes use, with and save');
+      Object.keys(spec).some((key) => !['use', 'with', 'save', 'mounts'].includes(key))) {
+    throw new Error(location + ': x-blackarc.behavior takes use, with, save and mounts');
   }
   const manifest = await resolveBehavior(spec.use, { ...context, location });
   const values = spec.with ?? {};
@@ -42,7 +42,16 @@ export async function compileBehaviorStage(id, spec, context) {
   }
   const save = spec.save ?? 'result';
   if (typeof save !== 'string' || !saveName.test(save)) throw new Error(location + ': save must be a short data name');
-  return { use: spec.use, with: values, save, data: id + '.' + save, manifest };
+  const mounts = spec.mounts ?? {};
+  if (!mounts || typeof mounts !== 'object' || Array.isArray(mounts)) throw new Error(location + ': mounts must map mount names to workspace IDs');
+  for (const [name, workspace] of Object.entries(mounts)) {
+    if (!Object.hasOwn(manifest.mounts ?? {}, name)) throw new Error(`${location}: mount ${name} is not a mount of ${manifest.id}`);
+    if (typeof workspace !== 'string') throw new Error(`${location}: mount ${name} must name a workspace ID`);
+  }
+  for (const name of Object.keys(manifest.mounts ?? {})) {
+    if (!Object.hasOwn(mounts, name)) throw new Error(`${location}: the stage must bind mount ${name} of ${manifest.id} to a workspace`);
+  }
+  return { use: spec.use, with: values, save, data: id + '.' + save, manifest, mounts: { ...mounts } };
 }
 
 // x-blackarc.produces on a worker stage: a typed result the worker returns through submit_result.

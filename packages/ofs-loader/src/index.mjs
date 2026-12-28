@@ -12,6 +12,7 @@ import { sharedFactoryValidationShape } from './shared-prompts.mjs';
 import { checkStackLine, orderStackSkills } from './skill-stack.mjs';
 import { checkBehaviorPrompts, compileBehaviorStage, compileWorkerData, checkDataReferences, checkRouting, checkWriteGates } from './behaviors.mjs';
 import { normalizeBehaviorSources } from '../../behaviors/src/resolve.mjs';
+import { checkWorkspaceUse, compileStageWorkspaces, compileWorkspaces, workspaceToolNames } from './workspaces.mjs';
 import { maxTimeoutMinutes, validTimeoutMinutes } from '../../harness-api/src/time-limit.mjs';
 import { createHash } from 'node:crypto';
 import { readFile, readdir, realpath } from 'node:fs/promises';
@@ -178,7 +179,8 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
   }
   const workspaceTools = ['list_files', 'read_file', 'write_file', 'delete_file', 'verify'];
   const runnerTools = normalizeRunnerTools(extension.runnerTools);
-  const allowedTools = [...workspaceTools, 'read_diff', ...runnerTools.map(({ name }) => name)];
+  const allowedTools = [...workspaceTools, 'read_diff', ...workspaceToolNames, ...runnerTools.map(({ name }) => name)];
+  const workspaces = await compileWorkspaces(extension.workspaces, { read, parseYaml });
   if (extension.githubDelivery !== undefined && !['manual', 'automatic'].includes(extension.githubDelivery)) {
     throw new Error('factory.yaml: x-blackarc.githubDelivery must be manual or automatic');
   }
@@ -379,6 +381,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
         id, parentId, name: stage.displayName ?? id, worker: stage.worker,
         description: stage.description ?? '', inputs: stage.inputs, outputs: stage.outputs,
         to: stage.to, gates, needs: dependencies.get(id), rejectTo,
+        ...compileStageWorkspaces(id, stage['x-blackarc'], workspaces),
       };
       if (stage.stages) {
         if (!containment.has(scope.worker)) containment.set(scope.worker, new Set());
@@ -405,6 +408,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
   if (blueprint) await compileScope(blueprint);
   checkRouting(stages, checkDataReferences(stages));
   if (blueprint) checkWriteGates(stages, blueprint.start.to);
+  checkWorkspaceUse(stages, workspaces, governance);
   checkComposioBindings(composio, stages, byWorker);
   const visitedWorkers = new Set();
   function checkContainment(id, active = new Set()) {
@@ -549,6 +553,6 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
     .digest('hex');
   governance.workerPolicies = workers.map(({ id, runner, networkPolicy, secretNames, hooks, tools }) => ({ id, runner, networkPolicy, secretNames, hooks, tools }));
   return { name: manifest.name, version: manifest.schemaVersion, digest, blueprints, workers, skills, tools: toolIds, runnerTools,
-    projects, repositories: repositories.entries, composio, mcp, customTools, automations, systemPrompt, governance, runners, webhooks, scorers, suites, imports,
+    projects, workspaces, repositories: repositories.entries, composio, mcp, customTools, automations, systemPrompt, governance, runners, webhooks, scorers, suites, imports,
     dynamicWorkers: !blueprint, evaluationDefaults: { model: manifest.scorerDefaults?.model }, githubDelivery: extension.githubDelivery };
 }

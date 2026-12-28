@@ -21,6 +21,7 @@ import { checkpointWorkspace, exists, restoreWorkspace } from './stage-workspace
 import { createRunData } from '../../../../packages/run-data/src/index.mjs'
 import { executeBehaviorStage, readDataValue } from './behavior-stage.mjs'
 import { callConnections } from '../../../../packages/behaviors/src/connections.mjs'
+import { checkWorkspaceBindings } from './workspace-runtime.mjs'
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -744,6 +745,8 @@ export function createThreads(config, factories, store) {
         }
       }
     }
+    try { checkWorkspaceBindings(definition, blueprint, config, modelSelection) }
+    catch (error) { throw new HttpError(422, error.message) }
     const id = `thr_${randomUUID()}`
     const thread = fromState({
       id, title, prompt, blueprintId, projectId: repositories.primary, repositoryCheckouts: repositories.checkouts,
