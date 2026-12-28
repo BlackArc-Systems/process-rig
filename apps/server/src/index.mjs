@@ -405,7 +405,7 @@ export async function startServer(config = readConfig()) {
       return json(response, 200, { id: factoryId, editable, revision, ...factorySummary(definition, config, factoryId), automations: scheduler.list(factoryId) })
     }
     if (pathname === apiPrefix + '/factories') {
-      if (method === 'GET') return json(response, 200, { factories: factories.list() })
+      if (method === 'GET') return json(response, 200, { factories: factories.catalog() })
       if (method === 'POST') {
         const factory = await factories.create(await readBody(request, 640 * 1024))
         store.recordAudit(factory.id, 'factory.created', 'Factory created', { revision: factories.get(factory.id).revision })
@@ -415,7 +415,8 @@ export async function startServer(config = readConfig()) {
     const factoryRoute = /^\/api\/v1\/factories\/([a-z][a-z0-9-]{0,39})\/(source|revisions|models|connections|mcp|auth-link|automation-options|automations\/.*)$/.exec(pathname)
     if (factoryRoute) {
       const [, id, operation] = factoryRoute
-      const { definition } = factories.get(id)
+      // Source and revisions stay open on an unavailable factory, so an import or a restore can repair it.
+      const { definition } = ['source', 'revisions'].includes(operation) ? {} : factories.get(id)
       const automation = /^automations\/((?:@[^/]+\/)?[^/]+)(?:\/(run|trigger))?$/.exec(operation)
       const [, automationId, automationAction] = automation ?? []
       if (operation.startsWith('automations/') && (!automationId ||

@@ -861,7 +861,7 @@ function App() {
       pending = true;
       try {
         const [registry, thread] = await Promise.all([request("/factories"), path ? request(path) : null]);
-        const selected = thread?.factoryId || (registry.factories.some((item) => item.id === factoryId) ? factoryId : "default");
+        const selected = thread?.factoryId || (registry.factories.some((item) => item.id === factoryId && !item.unavailable) ? factoryId : "default");
         const [factory, list] = await Promise.all([request(scope("/factory", selected)), request(scope("/threads", selected))]);
         if (!stale) {
           if (selected !== factoryId) { localStorage.blackarcFactory = selected; setFactoryId(selected); }
@@ -945,7 +945,7 @@ function App() {
       </div>
         <div className="top-actions">
           {factories.length > 1 && <label className="picker factory-switch"><Box size={15}/><select aria-label="Active factory" value={factoryId} onChange={(event) => activate(event.target.value)}>
-            {factories.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+            {factories.map((entry) => <option key={entry.id} value={entry.id} disabled={Boolean(entry.unavailable)}>{entry.name}{entry.unavailable ? " (unavailable)" : ""}</option>)}
           </select><ChevronDown size={12}/></label>}
           <span className="runtime"><i className={failure ? "bad-dot" : "live-dot"}/>{failure ? "Connection issue" : factory?.mode === "demo" ? "Demo mode" : factory ? "Model configured" : "Connecting"}</span>
           <button className="icon-button mobile-search" aria-label="Quick search" disabled={!factory} onClick={() => setModal({ type: "search" })}><Search size={19}/></button>

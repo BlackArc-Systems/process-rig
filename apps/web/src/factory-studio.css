@@ -81,6 +81,7 @@
 .fs-factory strong { color: var(--text); font-size: 13px; font-weight: 680; }
 .fs-factory small { margin-top: 2px; color: var(--muted); font: 10px/1.4 "IBM Plex Mono", monospace; }
 .fs-factory .fs-active { display: flex; align-items: center; gap: 3px; color: var(--green); font: 10px/1 "IBM Plex Mono", monospace; }
+.fs-factory .fs-unavailable { display: flex; align-items: center; gap: 3px; color: var(--red); font: 10px/1 "IBM Plex Mono", monospace; }
 
 .fs-create {
   display: grid;

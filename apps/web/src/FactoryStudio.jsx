@@ -622,7 +622,8 @@ export default function FactoryStudio({ factoryId, activeRevision, initialFile, 
       {factories.length > 0 && <div className="fs-catalog">
         {factories.map(factory => <button type="button" key={factory.id} className="fs-factory" aria-pressed={selected === factory.id} onClick={() => inspect(factory.id)} disabled={Boolean(busy)}>
           <span className="fs-factory-icon"><FolderOpen size={17}/></span><span><strong>{factory.name}</strong><small>{factory.id}</small></span>
-          {factory.id === factoryId ? <span className="fs-active"><Check size={13}/> Active</span> : <ChevronRight size={15}/>}
+          {factory.unavailable ? <span className="fs-unavailable" title={factory.unavailable}><X size={13}/> Unavailable</span>
+            : factory.id === factoryId ? <span className="fs-active"><Check size={13}/> Active</span> : <ChevronRight size={15}/>}
         </button>)}
       </div>}
     </section>
@@ -647,7 +648,7 @@ export default function FactoryStudio({ factoryId, activeRevision, initialFile, 
         <div className="fs-heading-icon"><FileCode2 size={18}/></div>
         <div><h2>{record?.name || selected}</h2><p>{source && (source.editable ? (dirty ? "Unsaved changes" : "Factory source") : "Read-only starter factory")}</p></div>
         <div className="fs-quick-actions">
-          {selected !== factoryId && onActivate && <button type="button" className="fs-secondary" onClick={() => onActivate(selected)} disabled={Boolean(busy)}>
+          {selected !== factoryId && onActivate && !record?.unavailable && <button type="button" className="fs-secondary" onClick={() => onActivate(selected)} disabled={Boolean(busy)}>
             Open factory<ArrowRight size={14}/>
           </button>}
           {source?.editable && <button type="button" className="primary fs-action" onClick={saveSource} disabled={!dirty || Boolean(busy)}>
@@ -655,6 +656,8 @@ export default function FactoryStudio({ factoryId, activeRevision, initialFile, 
           </button>}
         </div>
       </div>
+
+      {record?.unavailable && <p className="fs-error" role="alert">This factory is unavailable: {record.unavailable} Save a fixed source here, or import it again, to repair it.</p>}
 
       {source && <div className="fs-authoring-toolbar">
         {source.editable && <div className="fs-view-switch" aria-label="Factory authoring view">

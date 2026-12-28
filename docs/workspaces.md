@@ -39,6 +39,8 @@ x-blackarc:
 
 A factory that declares a workspace must set `allowAutomaticDelivery: false`. `path`, `include`, `history` and the other host fields are refused in `factory.yaml`.
 
+A schema file lives under `schemas/` in the factory folder (`.json`, `.yaml` or `.yml`, subfolders allowed). It is factory source like a worker file: an import through the API or Studio sends it, with the same limits (40,000 bytes a file). An import does not send `behaviors/`. A factory with its own behaviors, such as the workspace-tally example, loads from `BSF_FACTORY_DIR`, or takes its behaviors from a shared behavior source.
+
 ## Bind it on the host
 
 `BSF_WORKSPACES` maps each ID to a folder:
@@ -54,11 +56,11 @@ A factory that declares a workspace must set `allowAutomaticDelivery: false`. `p
 | --- | --- | --- |
 | `path` | The live folder. Not `/`, not a home folder root, and not inside or around `BSF_DATA_DIR`. The ID cannot also be a project ID. | Required |
 | `include` | Globs (`*`, `**`, `?`) of files the run may copy and write. | Required |
-| `write` | The highest mode the host allows. A factory above it fails at create with 422. | `read` |
+| `write` | The highest mode the host allows. A run of a factory above it fails at thread create with 422. | `read` |
 | `history` | `git` commits before and after each write-back, with only the written paths. `backup` copies the old bytes to `backupDir/<UTC time>-<run>/`. | Required for `gate` and `auto` |
 | `backupDir` | Folder for backups, outside `path`. | Required for `backup` |
 | `private` | Stage records and trace input of stages that use it show keys, size and digest only (`?reveal=1` on the thread shows values). Lifecycle hooks get no output. | `true` |
-| `providers` | Model profiles that may read it. A worker stage on another profile fails at create. | Any |
+| `providers` | Model profiles that may read it. A worker stage on another profile fails at thread create. | Any |
 | `content` | `false` copies names and sizes only. The workspace is then read-only. | `true` |
 | `merge` | `key` merges state files per key. `file` treats any live change to the file as a conflict. | `key` |
 
