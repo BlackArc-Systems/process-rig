@@ -565,6 +565,9 @@ function Trace({ events, data = [] }) {
     <div><span className={"trace-icon " + (event.data?.ok === false ? "error" : "")}>{event.type.startsWith("behavior.") ? <Code2 size={15}/> : event.type.startsWith("tool") ? <Terminal size={15}/> : (event.type.startsWith("model") || event.type.startsWith("routing")) ? <Sparkles size={15}/> : <Activity size={15}/>}</span>
       <div><strong>{event.message}</strong><small>{event.stageId || "Thread"} · {date(event.time)}{event.data?.durationMs != null && " · " + event.data.durationMs + " ms"}{event.data?.provider && " · " + event.data.provider}{event.data?.model && " · " + event.data.model}</small></div></div>
     {event.data?.note && <p>{event.data.note}</p>}
+    {event.type === "input.answering" && <p>{event.data.question}</p>}
+    {event.type === "input.answered" && <p>{event.data.answer}{event.data.why && " · " + event.data.why}</p>}
+    {event.type === "input.escalated" && <p>{{ declined: "The answering worker declined.", flagged: "The answering worker was not sure." }[event.data.cause] ?? "The answering worker failed."}{event.data.failure && " " + event.data.failure}</p>}
     {event.type === "hook.dispatched" && <p><a href={href(event.data.childId)}>Open triggered run</a></p>}
     {event.type === "hook.dispatch_failed" && <p>{event.data.reason}</p>}
     {event.type === "routing.finished" && event.data?.ok && <p>{event.data.selected === null ? "No matching condition" :
@@ -597,7 +600,27 @@ function ReviewFeedback({ thread }) {
   </div>;
 }
 
-function InputRequest({ input, worker, busy, respond }) {
+// Answers sit under the stage that asked: the first output of that stage at or after the point of the question.
+function answersByOutput(thread) {
+  const placed = new Map();
+  for (const answer of thread.answeredInputs ?? []) {
+    const index = thread.outputs.findIndex((output, position) => position >= answer.turn && output.stageId === answer.stageId);
+    placed.set(index, [...(placed.get(index) ?? []), answer]);
+  }
+  return placed;
+}
+
+function AnsweredInputs({ answers = [], workerName }) {
+  return answers.map((answer) => <div className={"answered-input" + (answer.flag ? " flagged" : "")} key={answer.time + answer.stageId}>
+    <strong><MessageSquare size={14} aria-hidden="true"/> {workerName(answer.worker)} asked: {answer.question}</strong>
+    <p>{answer.answer}</p>
+    {answer.why && <p className="answered-why">Why: {answer.why}</p>}
+    <small>{answer.answeredBy === "operator" ? "Answered by you" : "Answered by " + workerName(answer.answeredBy) + " · " + answer.confidence + " confidence"}
+      {answer.flag && <span className="answered-flag"><CircleAlert size={13} aria-hidden="true"/> Flagged for you to check</span>}</small>
+  </div>);
+}
+
+function InputRequest({ input, worker, workerName, busy, respond }) {
   const [response, setResponse] = useState("");
   const [files, setFiles] = useState([]);
   const [fileError, setFileError] = useState("");
@@ -633,6 +656,13 @@ function InputRequest({ input, worker, busy, respond }) {
     <span className="eyebrow"><MessageSquare size={14}/> {worker} needs input</span>
     <h2>{input.question}</h2>
     <p>{input.reason}</p>
+    {input.suggestion && <div className="answered-input flagged">
+      <strong>{workerName(input.suggestion.answeredBy)} was not sure and suggests:</strong>
+      <p>{input.suggestion.answer}</p>
+      {input.suggestion.why && <p className="answered-why">Why: {input.suggestion.why}</p>}
+      <small>{input.suggestion.confidence} confidence</small>
+      <button type="button" className="secondary" disabled={busy || submitting} onClick={() => setResponse(input.suggestion.answer)}>Use this answer</button>
+    </div>}
     <label>Response<textarea value={response} onChange={(event) => setResponse(event.target.value)} maxLength={4000} rows={3}/></label>
     <label>Attach files<input type="file" multiple accept=".csv,.tsv,.txt,.md,.json,.yaml,.yml" onChange={choose} disabled={busy || submitting}/></label>
     {fileError && <p className="error" role="alert">{fileError}</p>}
@@ -652,6 +682,7 @@ function ThreadDetail({ thread, factory, busy, act, open }) {
   const review = thread.review;
   const workerName = (id) => factory.workers.find((item) => item.id === id)?.name || id;
   const stage = blueprint?.stages.find((item) => item.id === thread.stageId);
+  const answers = answersByOutput(thread);
   useEffect(() => {
     if (jump && gate.current) {
       gate.current.focus({ preventScroll: true });
@@ -693,6 +724,7 @@ function ThreadDetail({ thread, factory, busy, act, open }) {
           </Message>
           {thread.outputs.map((output, index) => <React.Fragment key={index}>
             {thread.messages?.[index - 1] && <Message name="You" time={thread.messages[index - 1].time}><div className="user-text">{thread.messages[index - 1].text}</div></Message>}
+            <AnsweredInputs answers={answers.get(index)} workerName={workerName}/>
             <Message worker={output.worker} name={workerName(output.worker)}><RichText>{output.text}</RichText></Message>
             {output.decisions?.map((decision) => <div className="decision-record" key={decision.gateId}><Diamond size={14}/><span>{decision.approved ? "Approved" : "Rejected"}{decision.response && " · " + decision.response}</span></div>)}
           </React.Fragment>)}
@@ -703,11 +735,12 @@ function ThreadDetail({ thread, factory, busy, act, open }) {
             <strong>Waiting for required hooks</strong>
             {thread.hookWait.children.map(({ id, name }) => <a key={id} href={href(id)}>{name}</a>)}
           </div></div>}
+          <AnsweredInputs answers={answers.get(-1)} workerName={workerName}/>
           {running(thread) && !thread.hookWait && <div className="working" role="status"><span className="live-dot"/>{thread.status === "queued" ? "Queued for a worker" : stage ? workerName(stage.worker) + " is working…" : "Exporting patch…"}</div>}
           <ReviewFeedback thread={thread}/>
           {thread.status === "failed" && <div className="error" role="alert"><CircleAlert size={17}/>{thread.events.at(-1)?.message}</div>}
           {thread.inputRequest && <InputRequest key={thread.inputRequest.id} input={thread.inputRequest}
-            worker={workerName(thread.inputRequest.worker)} busy={busy} respond={(body) => act(path + "/input", body)}/>}
+            worker={workerName(thread.inputRequest.worker)} workerName={workerName} busy={busy} respond={(body) => act(path + "/input", body)}/>}
           {thread.failedAttempts?.some(({ hasWorkspace }) => hasWorkspace) && <details className="failed-attempts">
             <summary>Failed attempt patches</summary>
             {thread.failedAttempts.filter(({ hasWorkspace }) => hasWorkspace).map((attempt, index) => <div key={attempt.id}>

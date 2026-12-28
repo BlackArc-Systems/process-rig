@@ -500,6 +500,12 @@ dialog::backdrop { background: #141a11a8; backdrop-filter: blur(5px); }
 .status.hook-wait, .status.needs-input { color: var(--amber); background: var(--amber-surface); }
 .input-request, .input-request label, .failed-attempts div { display: grid; gap: 8px; }
 .input-request :is(h2, p) { overflow-wrap: anywhere; white-space: pre-wrap; }
+.answered-input { display: grid; gap: 6px; justify-items: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
+.answered-input p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.answered-input strong { overflow-wrap: anywhere; }
+.answered-input :is(small, .answered-why) { color: var(--muted); font-size: 12px; }
+.answered-input.flagged { border-color: var(--amber); }
+.answered-flag { margin-left: 8px; color: var(--amber); }
 .failed-attempts summary { cursor: pointer; }
 .failed-attempts div { margin-top: 8px; }
 .failed-attempts a { color: inherit; text-decoration: underline; }

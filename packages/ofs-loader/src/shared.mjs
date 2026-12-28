@@ -1,3 +1,4 @@
+import { renameAnswerWorker } from './answer-input.mjs'
 import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { stringify } from 'yaml'
@@ -406,6 +407,7 @@ export async function resolveSharedFactory({ manifest, entries, read, validate, 
     }
 
     const result = { ...graph, worker: namespaced('workers', graph.worker, context) }
+    if (graph['x-blackarc']) result['x-blackarc'] = renameAnswerWorker(graph['x-blackarc'], (id) => namespaced('workers', id, context))
     if (graph.stages !== undefined) {
       if (!object(graph.stages) || Object.keys(graph.stages).length > 120) throw new Error('Invalid shared blueprint stage mapping')
       result.stages = Object.fromEntries(await Promise.all(Object.entries(graph.stages).map(async ([name, stage]) =>
@@ -472,8 +474,14 @@ export async function resolveSharedFactory({ manifest, entries, read, validate, 
     }
   }
 
+  function noteWorker(id) {
+    if (isCanonicalSharedId(id)) referenced.add('workers:' + id)
+    return id
+  }
+
   function finalizeGraph(scope) {
     if (isCanonicalSharedId(scope.worker)) referenced.add('workers:' + scope.worker)
+    renameAnswerWorker(scope['x-blackarc'], noteWorker)
     if (scope[importedPrompt]) scope.prompt = renderSharedPrompt(scope.prompt, scope[promptParams])
     delete scope[importedPrompt]
     delete scope[promptParams]
@@ -483,6 +491,9 @@ export async function resolveSharedFactory({ manifest, entries, read, validate, 
   if (effective.blueprint) {
     effective.blueprint = await expandGraph(effective.blueprint, null, '')
     finalizeGraph(effective.blueprint)
+  }
+  if (effective['x-blackarc']?.answerInputWith) {
+    effective['x-blackarc'] = renameAnswerWorker(effective['x-blackarc'], (id) => noteWorker(namespaced('workers', id, null)))
   }
   const effectiveExtension = effective['x-blackarc']
   if (Array.isArray(effectiveExtension?.standaloneWorkers)) {

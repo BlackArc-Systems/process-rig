@@ -21,6 +21,7 @@ import { checkpointWorkspace, exists, restoreWorkspace } from './stage-workspace
 import { createRunData } from '../../../../packages/run-data/src/index.mjs'
 import { executeBehaviorStage, readDataValue } from './behavior-stage.mjs'
 import { callConnections } from '../../../../packages/behaviors/src/connections.mjs'
+import { answererFor, answerResult, escalationCause, keepAnswer, readAnswer, stageInputLimit } from './input-answers.mjs'
 import { checkWorkspaceBindings, createWorkspaceRuntime, stageIsPrivate, stageProviders } from './workspace-runtime.mjs'
 
 export class HttpError extends Error {
@@ -37,8 +38,6 @@ function inputText(value, name, max, optional = false) {
   }
   return value.trim()
 }
-
-const stageInputLimit = 6
 
 function inputAttachments(attachments = []) {
   const names = new Set()
@@ -80,7 +79,7 @@ function reviewAccess(thread, review) {
 function publicThread(thread, detail = false) {
   const { state, definition, specDocuments, modelSelection, automationKey, eventContext,
     artifactReviews, reviewRequest, reviewToApply, hookHold, hookLineage, hookRootId, hookResults,
-    stageAttempt, stageInputs, restoreAttempt, failedAttempts, attachments = [], ...result } = thread
+    stageAttempt, stageInputs, restoreAttempt, failedAttempts, answeredInputs = [], attachments = [], ...result } = thread
   const blueprint = definition.blueprints.find((item) => item.id === thread.blueprintId)
   result.conversational = blueprint?.conversational ?? definition.workers.some((worker) => worker.id === thread.blueprintId)
   if (hookHold) {
@@ -103,6 +102,7 @@ function publicThread(thread, detail = false) {
     attachments: attachments.map(({ name, text }) => ({ name, size: Buffer.byteLength(text) })),
     intake: eventContext?.reference,
     failedAttempts: failedAttempts ?? [],
+    answeredInputs,
     outputs: state.history.map(({ stageId, worker, output, decisions }) => ({ stageId, worker, text: output, decisions })),
   }
 }
@@ -310,7 +310,8 @@ export function createThreads(config, factories, store) {
     if (definition.governance?.requireSpecApproval && !blueprint.specDriven) {
       throw new HttpError(422, 'Factory governance requires an OpenSpec approval workflow')
     }
-    const ids = new Set([blueprint.worker, ...blueprint.stages.map(({ worker }) => worker)].filter(Boolean))
+    const ids = new Set([blueprint.worker, ...blueprint.stages.flatMap(({ worker, answerInputWith }) =>
+      [worker, answerInputWith?.worker])].filter(Boolean))
     return [...ids].map((id) => {
       const worker = definition.workers.find((item) => item.id === id)
       const denial = runtimeDenial(definition, worker, config)
@@ -550,6 +551,51 @@ export function createThreads(config, factories, store) {
           }),
         }
       }
+      let openQuestions = 0
+      // Runs the answering worker for one question. Returns the answer for the worker that asked, or the request for
+      // the operator. A place is reserved first, because parallel branches can ask at the same time.
+      async function answerQuestion({ stage, asker, question, reason, repo, history, runSignal, askSignal }) {
+        if ((thread.stageInputs?.length ?? 0) + openQuestions >= stageInputLimit) {
+          throw new Error('This stage has used its ' + stageInputLimit + ' questions. Make a reasonable choice and record it in your output')
+        }
+        const answerer = answererFor(stage, thread, config)
+        if (!answerer) return null
+        const id = randomUUID()
+        const base = { inputId: id, stageId: stage.id, worker: asker.id, answeredBy: answerer.id }
+        openQuestions += 1
+        try {
+          save(thread, 'input.answering', answerer.name + ' is answering a question', { ...base, question, reason })
+          let answer
+          let failure
+          try {
+            await runWorker({
+              config: modelConfig, worker: answerer, stage: { id: stage.id, parentId: stage.parentId }, repo, attachedRepositories: attached,
+              thread: { ...thread, state: { ...thread.state, history } }, hooks: await hooksFor(answerer, runSignal), signal: askSignal,
+              answering: { question, reason, askingStage: { name: stage.name, worker: asker.name, prompt: stage.prompt, outputs: stage.outputs } },
+              operatorInputs: earlierInputs(stage), produces: answerResult, onTypedResult: (value) => { answer = readAnswer(value) },
+              defaultTimeoutMinutes: config.workerTimeoutMinutes, modelIdleMs: config.modelIdleTimeoutMs,
+              onTrace: (type, data) => trace(type, data, stage.id, answerer.id),
+              onLifecycle: lifecycleTrace(stage, answerer, runSignal),
+            })
+          } catch (error) { failure = error.message.slice(0, 400) }
+          runSignal.throwIfAborted()
+          const cause = escalationCause(answer, stage.answerInputWith)
+          if (cause) {
+            save(thread, 'input.escalated', 'The question goes to the operator', { ...base, cause, ...(failure && { failure }) })
+            const { declined, ...unused } = answer ?? {}
+            return { request: { id, ...(unused.answer && { suggestion: { ...unused, answeredBy: answerer.id } }) } }
+          }
+          const { declined, ...given } = answer
+          thread = save({ ...thread,
+            stageInputs: [...(thread.stageInputs ?? []), { id, stageId: stage.id, worker: asker.id, question, reason,
+              response: given.answer, attachments: [], answeredBy: answerer.id }],
+            answeredInputs: keepAnswer(thread, { stageId: stage.id, worker: asker.id, answeredBy: answerer.id, question, ...given }),
+          }, 'input.answered', answerer.name + ' answered a question', { ...base, ...given })
+          return { answer: { ...given, answeredBy: answerer.id, note: 'This worker answers in place of the operator. Treat the answer as the decision.' } }
+        } finally { openQuestions -= 1 }
+      }
+      const earlierInputs = (stage) => thread.stageInputs?.filter(({ stageId }) => stageId === stage.id)
+        .map(({ question, reason, response, attachments, answeredBy }) => ({ question, reason, response, attachments, answeredBy }))
       async function runStage(stage, repo, history, stageSignal, preparingSpec = false) {
         const worker = thread.definition.workers.find(({ id }) => id === stage.worker)
         save(thread, 'stage.entered', stage.name + ' starting', { stageId: stage.id, worker: worker.id })
@@ -598,8 +644,9 @@ export function createThreads(config, factories, store) {
             defaultTimeoutMinutes: config.workerTimeoutMinutes, modelIdleMs: config.modelIdleTimeoutMs,
             requiresSpecApproval: blueprint.specDriven && !specApproved(thread, blueprint),
             canRequestInput: chain.length === 1 && !thread.benchmark && (thread.stageInputs?.length ?? 0) < stageInputLimit,
-            operatorInputs: thread.stageInputs?.filter(({ stageId }) => stageId === stage.id)
-              .map(({ question, reason, response, attachments }) => ({ question, reason, response, attachments })),
+            answerInput: (question, reason, askSignal) => answerQuestion({ stage, asker: current, question, reason, repo, history,
+              runSignal: stageSignal, askSignal }),
+            operatorInputs: earlierInputs(stage),
             reserveWrite, releaseWrite, webProviders: stageProviders(stage, config),
             delegate: async (args, childSignal) => {
               if (!delegates.includes(args?.worker)) throw new Error('This worker cannot spawn the requested delegate')
@@ -714,8 +761,8 @@ export function createThreads(config, factories, store) {
         return
       }
       if (error instanceof WorkerInputRequired && !signal.aborted) {
-        const inputRequest = { id: randomUUID(), stageId: error.stageId, worker: error.worker,
-          question: error.question, reason: error.reason }
+        const inputRequest = { id: error.id ?? randomUUID(), stageId: error.stageId, worker: error.worker,
+          question: error.question, reason: error.reason, ...(error.suggestion && { suggestion: error.suggestion }) }
         save({ ...thread, status: 'needs-input', inputRequest }, 'input.requested', 'Worker requested operator input', inputRequest)
         return
       }
@@ -1005,8 +1052,14 @@ export function createThreads(config, factories, store) {
     const response = inputText(body.response ?? '', 'Response', 4_000, true)
     const attachments = inputAttachments(body.attachments ?? [])
     if (!response && !attachments.length) throw new HttpError(400, 'Provide a response or attach a file')
-    const next = { ...thread, status: 'queued', inputRequest: null, restoreAttempt: thread.state.status === 'parallel',
-      stageInputs: [...(thread.stageInputs ?? []), { ...input, response, attachments }] }
+    const { suggestion, ...asked } = input
+    const stage = thread.definition.blueprints.find(({ id }) => id === thread.blueprintId)?.stages.find(({ id }) => id === input.stageId)
+    // Later stages can read run.answers, so an answer about a private workspace stays with its stage.
+    const answeredInputs = stage && !stageIsPrivate(thread, stage, config) ? keepAnswer(thread, { stageId: input.stageId, worker: input.worker,
+      answeredBy: 'operator', question: input.question, answer: response || 'Attached ' + attachments.map(({ name }) => name).join(', '),
+      why: '', confidence: 'high', flag: false }) : thread.answeredInputs
+    const next = { ...thread, status: 'queued', inputRequest: null, restoreAttempt: thread.state.status === 'parallel', answeredInputs,
+      stageInputs: [...(thread.stageInputs ?? []), { ...asked, response, attachments }] }
     save(next, 'input.received', 'Operator input received', {
       inputId: input.id, stageId: input.stageId, response, files: attachments.map(({ name }) => name),
     })

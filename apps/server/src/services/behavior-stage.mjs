@@ -1,6 +1,7 @@
 // Run one behavior stage of a thread: build the input from data, pre-flight on the host,
 // reuse a cached result for the same code and input, run in the locked container, save the record.
 import { builtinData, folderDigest, isDataRef, isStateRef } from '../../../../packages/behaviors/src/manifest.mjs'
+import { answerRecords } from './input-answers.mjs'
 import { workspaceRunData } from './workspace-runtime.mjs'
 import { pointerGet } from '../../../../packages/run-data/src/index.mjs'
 import { checkHookPolicies } from '../../../../packages/factory-policy/src/hooks.mjs'
@@ -13,6 +14,7 @@ export function builtinRunData(thread) {
       followUps: (thread.messages ?? []).map(({ text }) => text) },
     'run.event': thread.eventContext ?? null,
     'run.gates': thread.state.history.flatMap(({ stageId, decisions }) => decisions.map((decision) => ({ stageId, ...decision }))),
+    'run.answers': answerRecords(thread),
     'run.git': thread.runGit ?? null,
     ...workspaceRunData(thread),
   }

@@ -30,6 +30,7 @@ What changed in each release, newest first.
 - **Model idle timeout.** One model request that sends no data for 10 minutes now fails (`BSF_MODEL_IDLE_TIMEOUT_MINUTES`). The timer restarts on every chunk, so a long streaming answer is never cut. ChatGPT plan answers no longer stop at 2 minutes.
 - **Secrets.** Settings has one encrypted list of keys and values that every factory's tools share by name. [Secrets](operations.md#share-secrets-with-tools)
 - **Your accounts and model servers.** Connect your own Claude or ChatGPT account, or add a LiteLLM or other compatible server by address. [Accounts](operations.md#connect-your-claude-or-chatgpt-account)
+- **Workers answer workers.** Name a worker that answers other workers' questions, so an unattended run does not stop. Off by default. Doubtful answers and approvals still come to you. [Let a worker answer questions](operations.md#let-a-worker-answer-questions)
 - **Web research.** Workers on any model can search the web and read pages through a connected provider. Off by default. [Web research](operations.md#give-workers-web-research)
 - **Quoting example.** `factories/examples/quoting-blocks` uses two model stages instead of four. In a 15-run bench, tokens fell 80% with zero math errors. [Benchmark](benchmarks/quoting-blocks.md)
 

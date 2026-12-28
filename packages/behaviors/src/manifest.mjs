@@ -184,5 +184,5 @@ export function isStateRef(value) {
     typeof value.file === 'string' && Object.keys(value).every((key) => ['state', 'file', 'path'].includes(key))
 }
 
-export const builtinData = new Set(['run.request', 'run.event', 'run.git', 'run.gates', 'run.workspaces', 'run.writeback'])
+export const builtinData = new Set(['run.request', 'run.event', 'run.git', 'run.gates', 'run.answers', 'run.workspaces', 'run.writeback'])
 export const dataName = /^[a-zA-Z][\w-]{0,63}\.[a-zA-Z][\w-]{0,39}$/

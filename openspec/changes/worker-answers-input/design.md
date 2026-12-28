@@ -1,6 +1,6 @@
 ## Context
 
-References are to `main` at `438a4fd`.
+References are to `main` at `438a4fd`. The change is built on `feat/secrets-providers-web-research`.
 
 - `request_input` throws `WorkerInputRequired` (`packages/harness-api/src/index.mjs:270-275`). The pump catches it, stores `inputRequest`, and sets the status to `needs-input` (`apps/server/src/services/threads.mjs`, end of the run function).
 - `respondToInput` adds the response to `stageInputs` and queues the thread. The stage starts again with its workspace kept and reads the responses as `operatorInputs`. In a parallel scope, the whole scope starts again from its checkpoint.
@@ -31,7 +31,7 @@ x-blackarc:
 1. **Answer inside the running stage.** `runWorker` takes an optional `answerInput(question, reason, signal)`. When it returns an answer, the harness gives it to the model as the tool result and the loop continues. When it returns nothing, the harness throws `WorkerInputRequired` as it does today. The alternative is to pause and queue the thread with the answer already filled in. That needs less harness code, but it repeats work, and in a parallel scope it restarts every branch.
 2. **Store the answer before using it.** Add it to `stageInputs` with `answeredBy`, then return it. A stage that later fails, pauses, or restarts sees the answer in `operatorInputs` and does not ask again. Pass `answeredBy` through, so the model can tell a stand-in from the operator.
 3. **Share the limit of six.** Reserve a place before the answering worker starts, because parallel branches can ask at the same time. Today the limit is checked once, when the stage starts. It must now be checked on each call. At the limit, the tool returns an error that tells the worker to make a reasonable choice and record it.
-4. **Give the answering worker read-only tools.** It gets the repository read tools that its own `tools` list allows. It gets no write, verify, runner script, HTTP, MCP, Composio, or workspace tools, and it cannot delegate or ask. A question must not become a way around the policy of the stage that asked.
+4. **Give the answering worker read-only tools.** It gets the repository read tools that its own `tools` list allows. It gets no write, verify, runner script, HTTP, MCP, Composio, web research, or workspace tools, and it cannot delegate or ask. A question can quote project details, and a web search would send them out. A question must not become a way around the policy of the stage that asked.
 5. **Use a typed result.** The host supplies the schema and reuses `submit_result`:
 
    | Field | Type | Meaning |

@@ -181,6 +181,7 @@ These keys add code steps, typed data, routing in code, ordered skill stacks, an
 | `x-blackarc.method: data` with `x-blackarc.if` | scorer | Pass or fail on a data test, with no model. |
 | `x-blackarc.stack` (`use`, `phase`) | worker | Give the worker its exported stack skills in rank order, header first. |
 | `x-blackarc.stackExport` | stack header `SKILL.md` | The file list, layers, and digests that `stack export` wrote. |
+| `x-blackarc.answerInputWith` | `factory.yaml` or worker stage | The worker that answers `request_input`: a worker ID, `{ worker, pauseWhenFlagged }`, or `operator`. The stage value wins. Without it, questions pause the thread. [A worker that answers questions](operations.md#let-a-worker-answer-questions) |
 | `x-blackarc.timeoutMinutes` | worker or worker stage | Optional time limit for a worker stage, in whole minutes up to 10080. `0` means no limit. The stage value wins over the worker value, which wins over `BSF_WORKER_TIMEOUT_MINUTES`. With none set, a stage has no time limit. |
 
 ### Parallel stages

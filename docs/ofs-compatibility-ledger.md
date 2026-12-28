@@ -139,6 +139,7 @@ What ProcessRig validates and runs from the Open Factory Spec, and where the ope
 - Approval gates collect the operator's decision and comments.
 - The `x-blackarc.parallel` extension provides isolated branches and a conflict-checked join.
 - The `x-blackarc.timeoutMinutes` extension on a worker stage overrides its worker's limit. `0` means no limit. A scope or behavior stage refuses it; a behavior uses its own `timeoutSeconds`.
+- The `x-blackarc.answerInputWith` extension on a factory or a worker stage names the worker that answers `request_input`. A scope or behavior stage refuses it. The answering worker has read tools only and never decides a gate.
 - The `x-blackarc.behavior` extension runs a stage in code in the locked runner, saves a versioned data record, and needs an approved runner image. [Behaviors](behaviors.md)
 - The `x-blackarc.workspaces` extension on a factory declares persistent workspaces (ID, purpose, write mode, readers, editors, state files with schemas). The host binds each ID with `BSF_WORKSPACES`; a factory never names a path. On a stage, `x-blackarc.workspaces`, `writeBack` and `repin` choose what the stage reads, edits and writes back, and `behavior.mounts` mounts a workspace into a behavior. [Persistent workspaces](workspaces.md)
 - The `x-blackarc.if` extension routes edges and gates on data in code. A behavior's conditional edges must all carry it, a worker field it reads must be an enum or a boolean, and only behavior data can skip a gate.

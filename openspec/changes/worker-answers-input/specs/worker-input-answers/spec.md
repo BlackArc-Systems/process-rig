@@ -57,7 +57,7 @@ ProcessRig SHALL run the answering worker with repository read tools only, and S
 #### Scenario: Tools offered
 
 - **WHEN** the answering worker runs
-- **THEN** it is offered no write, verify, script, connector, workspace, delegation, or `request_input` tool
+- **THEN** it is offered no write, verify, script, connector, web research, workspace, delegation, or `request_input` tool
 
 #### Scenario: Gate reached
 

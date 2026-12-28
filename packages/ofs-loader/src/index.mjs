@@ -2,6 +2,7 @@ import { normalizeLifecycleHooks } from '../../automation/src/lifecycle.mjs';
 import { normalizeMcpBindings } from '../../mcp-tools/src/index.mjs';
 import { normalizeSchedules, normalizePoll } from '../../automation/src/index.mjs';
 import { providerId } from '../../model-providers/src/config.mjs';
+import { readAnswerSetting } from './answer-input.mjs';
 import { webToolNames } from '../../model-providers/src/web.mjs';
 import { normalizeHttpToolIds } from '../../http-tools/src/index.mjs';
 import { normalizeComposioBindings } from '../../composio/src/index.mjs';
@@ -310,6 +311,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
     if (worker.spawnableBy?.some((id) => !byWorker.has(id))) throw new Error('Unknown worker in spawnableBy for ' + worker.id);
     worker.spawnableBy ??= blueprint ? undefined : worker.role === 'foreman' ? [] : [foremen[0].id];
   }
+  const answerInputWith = readAnswerSetting(extension.answerInputWith, 'factory.yaml', byWorker);
   const stages = [];
   const globalIds = new Set();
   const containment = new Map();
@@ -377,6 +379,11 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
       if (timeoutMinutes !== undefined && !validTimeoutMinutes(timeoutMinutes)) {
         throw new Error(id + ': x-blackarc.timeoutMinutes must be 0 (no limit) or a whole number of minutes up to ' + maxTimeoutMinutes);
       }
+      const answerSetting = stage['x-blackarc']?.answerInputWith;
+      if (answerSetting !== undefined && (stage.stages || stage['x-blackarc']?.behavior !== undefined)) {
+        throw new Error(id + ': x-blackarc.answerInputWith applies to worker stages');
+      }
+      const answeredBy = answerSetting === undefined ? answerInputWith : readAnswerSetting(answerSetting, id, byWorker);
       const gates = Object.entries(stage.gates ?? {}).map(([gateId, gate]) => ({ id: gateId, ...gate }));
       const normalized = {
         id, parentId, name: stage.displayName ?? id, worker: stage.worker,
@@ -399,7 +406,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
         } else {
           const typed = await compileWorkerData(id, stage['x-blackarc'], read);
           stages.push({ ...normalized, kind: 'worker', prompt, promptFile: stage.prompt?.file, ...typed,
-            ...(timeoutMinutes !== undefined && { timeoutMinutes }) });
+            ...(timeoutMinutes !== undefined && { timeoutMinutes }), ...(answeredBy && { answerInputWith: answeredBy }) });
         }
       }
     }
@@ -467,7 +474,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
     blueprintIds.add(id);
     blueprints.push({
       id, name: worker.name, description: worker.description, conversational: true, start: 'work',
-      stages: [{ id: 'work', name: worker.name, kind: 'worker', worker: id, to: 'end', gates: [] }],
+      stages: [{ id: 'work', name: worker.name, kind: 'worker', worker: id, to: 'end', gates: [], ...(answerInputWith && { answerInputWith }) }],
     });
   }
   const automations = [];
@@ -501,7 +508,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
       blueprints.push({ id: blueprintId, name: data.displayName ?? entry.name, internal: true,
         start: target?.id ?? 'work', worker: target?.worker ?? worker,
         stages: target ? [{ ...target, parentId: null, to: 'end' }, ...stages.filter((stage) => stage.id !== target.id && descendants.has(stage.id))]
-          : [{ id: 'work', worker, name: byWorker.get(worker).name, kind: 'worker', to: 'end', gates: [] }] });
+          : [{ id: 'work', worker, name: byWorker.get(worker).name, kind: 'worker', to: 'end', gates: [], ...(answerInputWith && { answerInputWith }) }] });
     }
     if (lifecycle.targetFactory && (!lifecycle.hooks.length || !rule.blueprintId ||
         data.triggers.some(({ provider }) => provider !== 'processrig') || rule.eventSource || rule.poll || rule.everyMinutes)) {

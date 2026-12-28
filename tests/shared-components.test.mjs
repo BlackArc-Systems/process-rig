@@ -240,3 +240,36 @@ blueprint:
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test('answerInputWith follows shared worker names in the factory and in a shared blueprint', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'processrig-shared-answers-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const factory = join(root, 'consumer')
+  const repository = join(root, 'components')
+  await mkdir(repository)
+  git(repository, 'init', '-b', 'main')
+  await file(repository, 'catalog/warp-factory-component-exports.yaml',
+    "schemaVersion: '0.2.0'\nbundles:\n  all:\n    blueprints: [standard]\n    workers: [Foreman, Maker, Decider, Expert]\n")
+  for (const name of ['Foreman', 'Maker', 'Decider', 'Expert']) {
+    await file(repository, 'catalog/workers/' + name + '/worker.md', '---\nworkerRole: ' + (name === 'Foreman' ? 'foreman' : 'custom') + '\n---\nWork.\n')
+  }
+  await file(repository, 'catalog/blueprints/standard/blueprint.yaml', `worker: Foreman
+start: { to: plan }
+stages:
+  plan: { worker: Maker, prompt: Plan., to: build }
+  build: { worker: Maker, prompt: Build., x-blackarc: { answerInputWith: { worker: Expert, pauseWhenFlagged: false } }, to: end }
+`)
+  commit(repository)
+  await file(factory, 'factory.yaml', `schemaVersion: '0.2.0'
+name: Shared answers
+repositories: []
+workerDefaults: { model: auto }
+x-blackarc: { answerInputWith: platform/Decider }
+blueprint: { extends: platform/standard }
+`)
+  await file(factory, 'imports/platform.yml', 'source: github.com:fixture/components@main\npath: catalog\nbundles: [all]\n')
+  const sharedSources = readSharedRegistrations({ BSF_OFS_SHARED_SOURCES: JSON.stringify({ 'github.com:fixture/components': repository }) })
+  const { blueprints: [{ stages }] } = await loadFactory(factory, { sharedSources })
+  assert.deepEqual(stages.map(({ answerInputWith }) => answerInputWith), [
+    { worker: '@platform/Decider', pauseWhenFlagged: true }, { worker: '@platform/Expert', pauseWhenFlagged: false }])
+})

@@ -437,6 +437,31 @@ When a model-backed worker calls `request_input`, the thread shows **Needs input
 
 The worker receives your response and continues in the same workspace. For a parallel scope, ProcessRig starts the scope again from its checkpoint and passes the response to the branch that requested it. Pending requests survive a service restart. Set up credentials in **Settings** and use the response to tell the worker when the resource is ready.
 
+#### Let a worker answer questions
+
+A factory can name a worker that answers in your place, so the run does not stop.
+
+```yaml
+# factory.yaml
+x-blackarc:
+  answerInputWith:
+    worker: josh-coder
+    pauseWhenFlagged: true   # default
+```
+
+`answerInputWith: josh-coder` is the short form. A worker stage can name a different worker, or use `operator` to send its questions to you.
+
+When a worker calls `request_input`, the answering worker runs and the stage continues with its answer. The thread shows the question, the answer, the reason and the confidence. Later stages can read every answer as `run.answers`.
+
+The question comes to you as **Needs input** when:
+
+- The answering worker declines, fails or reaches its time limit. It must decline credentials, files and facts that only you have, and any approval of money, production, deletion or contact with another person.
+- It flags its answer or has low confidence, and `pauseWhenFlagged` is on. **Use this answer** copies the unused answer into the response box.
+- The stage uses a private workspace, or a workspace whose `providers` limit leaves out the answering worker's provider.
+- The worker that asks is also the answering worker.
+
+The answering worker reads the repository and changes nothing. It has no web, connector, script or workspace tools. It never decides an approval gate. A stage can ask six questions. After that, the worker makes a reasonable choice and records it. The setting also applies in Worker Chat.
+
 #### When a stage fails
 
 If a worker fails or is interrupted after the stage checkpoint is saved:
