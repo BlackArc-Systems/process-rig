@@ -120,7 +120,7 @@ export class TypedResultInvalid extends Error {}
 
 // The stage text for a typed result: its summary when it has one, else the compact record.
 function typedOutput(value) {
-  return (typeof value?.summary === 'string' && value.summary.trim() ? value.summary.trim() : JSON.stringify(value)).slice(0, 8_000)
+  return typeof value?.summary === 'string' && value.summary.trim() ? value.summary.trim() : JSON.stringify(value)
 }
 
 function demoOutput(worker, thread) {

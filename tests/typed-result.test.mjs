@@ -96,6 +96,7 @@ function fixtureModel(seen) {
       seen.classifyTools = tools.map(({ function: entry }) => entry.name)
       const tries = messages.filter(({ role }) => role === 'tool').length
       if (context.title === 'valid') return call('submit_result', { category: 'bug', note: 'Crash on save.' })
+      if (context.title === 'long') return call('submit_result', { category: 'bug', note: 'x'.repeat(12_000) })
       if (context.title === 'retry') return tries === 0 ? call('submit_result', { category: 'nope', note: 'x' })
         : call('submit_result', { category: 'bug', note: 'Second try.' })
       return call('submit_result', { category: 'maybe', note: 'Never valid.' })
@@ -122,6 +123,13 @@ test('a valid typed result is saved with producer worker and routes in code; rea
   assert.deepEqual(thread.outputs.map(({ stageId }) => stageId), ['classify', 'answer'])
   assert.deepEqual(seen.stageData, [{ name: 'classify.kind', version: 1, producer: 'worker', value: { category: 'bug', note: 'Crash on save.' } }])
   assert.ok(!thread.events.some(({ type }) => type === 'routing.finished'), 'no routing model call')
+})
+
+test('a long typed result is shown whole, so the page can lay it out', async (t) => {
+  const { request, settle } = await setup(t, { model: fixtureModel({}) })
+  const thread = await settle((await request('/threads', { title: 'long', prompt: 'The app crashes.' })).id)
+  assert.equal(thread.status, 'completed', thread.events.at(-1).message)
+  assert.deepEqual(JSON.parse(thread.outputs[0].text), thread.data[0].value)
 })
 
 test('an invalid typed result gets one retry with the error, then the stage fails', async (t) => {
