@@ -68,6 +68,9 @@ function parseBody(bytes) {
   return body
 }
 
+// A factory import: 512 KB of source files, up to 4 MiB of behavior files, and room for JSON escapes.
+const factorySourceBodyLimit = 6 * 1024 * 1024
+
 async function readBody(request, limit) {
   return parseBody(await readJsonBytes(request, limit))
 }
@@ -407,7 +410,7 @@ export async function startServer(config = readConfig()) {
     if (pathname === apiPrefix + '/factories') {
       if (method === 'GET') return json(response, 200, { factories: factories.catalog() })
       if (method === 'POST') {
-        const factory = await factories.create(await readBody(request, 640 * 1024))
+        const factory = await factories.create(await readBody(request, factorySourceBodyLimit))
         store.recordAudit(factory.id, 'factory.created', 'Factory created', { revision: factories.get(factory.id).revision })
         return json(response, 201, factory)
       }
@@ -483,7 +486,7 @@ export async function startServer(config = readConfig()) {
       }
       if (operation === 'source' && method === 'GET') return json(response, 200, await factories.source(id))
       if (operation === 'source' && method === 'PUT') {
-        const result = await factories.update(id, await readBody(request, 640 * 1024))
+        const result = await factories.update(id, await readBody(request, factorySourceBodyLimit))
         store.recordAudit(id, 'factory.source.saved', 'Factory source revision activated', { revision: result.revision })
         scheduler.tick()
         return json(response, 200, result)

@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { loadFactory } from '../../../../packages/ofs-loader/src/index.mjs'
-import { factorySourceFolders, isFactorySourcePath } from '../../../../packages/ofs-loader/src/source-paths.mjs'
+import { readFactorySource } from '../../../../packages/ofs-loader/src/factory-source.mjs'
+import { factorySourceProblem } from '../../../../packages/ofs-loader/src/source-paths.mjs'
 import { parse, parseDocument, stringify } from 'yaml'
 import { HttpError } from './threads.mjs'
 
@@ -16,28 +17,18 @@ const revisionFor = (files, pins) => createHash('sha256')
   .update(JSON.stringify(Object.entries(files).sort(([a], [b]) => a.localeCompare(b))))
   .update(Object.keys(pins).length ? JSON.stringify(pins) : '').digest('hex')
 
-async function readSources(directory, subdirectory = '') {
-  const files = {}
-  for (const entry of await readdir(join(directory, subdirectory), { withFileTypes: true })) {
-    const path = subdirectory ? subdirectory + '/' + entry.name : entry.name
-    if (entry.isDirectory() && factorySourceFolders.has(path.split('/', 1)[0])) {
-      Object.assign(files, await readSources(directory, path))
-    } else if (entry.isFile() && isFactorySourcePath(path)) {
-      files[path] = await readFile(join(directory, path), 'utf8')
-    }
+async function readSources(directory) {
+  try { return (await readFactorySource(directory)).files }
+  catch (error) {
+    if (/: symlinks are not supported/.test(error.message)) throw new HttpError(422, error.message)
+    throw error
   }
-  return files
 }
 
+// The import rules live in source-paths.mjs, so Studio and import clients check the same things.
 function checkFiles(files) {
-  if (!files || typeof files !== 'object' || Array.isArray(files) || typeof files['factory.yaml'] !== 'string') {
-    throw new HttpError(400, 'Factory source must include factory.yaml')
-  }
-  const entries = Object.entries(files)
-  if (entries.length > 120 || entries.some(([path, text]) => !isFactorySourcePath(path) || typeof text !== 'string' || Buffer.byteLength(text) > 40_000)) {
-    throw new HttpError(400, 'Use supported factory paths with up to 120 text files of 40,000 bytes each')
-  }
-  if (Buffer.byteLength(JSON.stringify(files)) > 512_000) throw new HttpError(413, 'The factory source exceeds 512 KB')
+  const problem = factorySourceProblem(files)
+  if (problem) throw new HttpError(problem.status, problem.message)
 }
 
 const domains = {

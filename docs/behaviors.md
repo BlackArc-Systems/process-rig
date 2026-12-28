@@ -80,6 +80,27 @@ x-blackarc:
 
 A stage pins a major version, such as `blocks/quote-price@1`. The loader picks the highest `1.x.y`. Each run records the exact version, the source commit, and a SHA-256 of the behavior folder. Register the Git source on the host in `BSF_OFS_SHARED_SOURCES`. [Shared components](open-factory-spec.md#reuse-components-from-a-git-source)
 
+### Import a factory with its own behaviors
+
+An import through the API (`POST /api/v1/factories`, `PUT /api/v1/factories/<id>/source`) or Studio sends `behaviors/<id>/` with the rest of the source. The imported factory resolves its behaviors the same way as a factory loaded from disk, and each revision stores them. A re-import is a new revision with only the files it sends, so a dropped file is gone from it. The older revision keeps its copy, and a restore brings it back.
+
+The import refuses the whole source with a 400 or 413, and stores nothing, when a behavior file breaks a rule:
+
+| Rule | Limit |
+| --- | --- |
+| Path | `behaviors/<id>/...`, `<id>` lowercase. No `..`, no absolute path, no backslash, no hidden folder or file (`.git`, `.env`) except `.keep` and `.gitkeep`. Up to six folders under the behavior folder. A path cannot be both a file and a folder. |
+| Type | UTF-8 text, no NUL bytes. `.py .mjs .cjs .js .ts .sh .json .jsonl .ndjson .yaml .yml .toml .md .txt .csv .tsv .html .xml .svg .sql .ipynb .ini .cfg .j2`, or a name with no extension (`VERSION`, `prepare`). |
+| Size | 256 KiB a file, 600 behavior files and 4 MiB of behavior files in one import. The loader still limits one behavior folder to 1 MiB. |
+| Secrets | A file with a key or token shape (private key, AWS, GitHub, Slack, OpenAI or Anthropic, Google API key, JWT) is refused. Name host secrets in `secrets` instead. |
+
+The other source files keep their limits: 120 files of 40,000 bytes, 512 KB in all. The request body limit for an import is 6 MiB.
+
+An imported behavior runs like any other: in the approved runner image, with no network and a read-only root. Studio and the API never run behavior code on the host.
+
+To send a folder from a script, read it with `readFactorySource(<factory-dir>)` from `packages/ofs-loader/src/factory-source.mjs`. It returns `{ files, skipped }`: the source an import takes, and the behavior files it left out (a compiled `.pyc`, a file that is not UTF-8). Stop when `skipped` is not empty, because the behavior would arrive incomplete. It refuses a symlink anywhere in a source folder. `factorySourceProblem(files)` in `source-paths.mjs` runs the import checks before you send.
+
+To test an imported behavior from a shell, point the CLI at the stored revision: `node apps/cli/src/index.mjs behavior test $BSF_DATA_DIR/factories/<factory>/revisions/<revision>/behaviors/<id> --image <runner image>`. `GET /api/v1/factories/<factory>/source` returns the live revision.
+
 ## Add a behavior stage
 
 OFS requires `worker` and `prompt` on every leaf stage, so a behavior stage keeps both. In ProcessRig the prompt documents the step. Another OFS runtime runs the same stage as a worker stage.
