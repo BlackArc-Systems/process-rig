@@ -179,7 +179,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
   if (systemPrompt !== undefined && (!systemPrompt || systemPrompt.length > 24000)) {
     throw new Error('factory.yaml: x-blackarc.systemPrompt must contain 1 to 24,000 characters');
   }
-  const workspaceTools = ['list_files', 'read_file', 'write_file', 'delete_file', 'verify'];
+  const workspaceTools = ['list_files', 'search_files', 'read_file', 'write_file', 'delete_file', 'verify'];
   const runnerTools = normalizeRunnerTools(extension.runnerTools);
   const allowedTools = [...workspaceTools, 'read_diff', ...webToolNames, ...workspaceToolNames, ...runnerTools.map(({ name }) => name)];
   const workspaces = await compileWorkspaces(extension.workspaces, { read, parseYaml });

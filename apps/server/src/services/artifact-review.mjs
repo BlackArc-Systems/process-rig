@@ -1,12 +1,12 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { promisify } from 'node:util'
-import { useWorkspaceTool } from '../../../../packages/sandbox/src/index.mjs'
+import { readWorkspaceFile } from '../../../../packages/sandbox/src/index.mjs'
 
 const execute = promisify(execFile)
 const specPath = /^openspec\/changes\/[^/]+\/(?:proposal\.md|design\.md|tasks\.md|specs\/[^/]+\/spec\.md)$/
-const maxFileBytes = 128 * 1024
-const maxDeliverableBytes = 384 * 1024
+const maxFileBytes = 2 * 1024 * 1024
+const maxDeliverableBytes = 2 * 1024 * 1024
 const maxRevisionBytes = 2 * 1024 * 1024
 const maxReviewBytes = 8 * 1024 * 1024
 const maxFiles = 40
@@ -54,7 +54,7 @@ function assertFiles(files) {
   return files.map((file) => {
     const { path, text } = file ?? {}
     if (!reviewPath(path) || paths.has(path)) throw failure(422, 'Invalid or duplicate review file path')
-    if (!reviewText(text)) throw failure(422, 'Expected plain UTF-8 review content up to 128 KiB per file')
+    if (!reviewText(text)) throw failure(422, 'Expected plain UTF-8 review content up to 2 MiB per file')
     assertSpecContent(path, text)
     paths.add(path)
     bytes += Buffer.byteLength(text)
@@ -90,7 +90,7 @@ export async function collectReviewFiles({ repo, specDocuments = [], signal } = 
     if (files.length >= maxFiles || bytes >= maxDeliverableBytes) break
     if (!reviewPath(path) || seen.has(path)) continue
     let text
-    try { text = await useWorkspaceTool(repo, 'read_file', { path }, false) }
+    try { text = await readWorkspaceFile(repo, path) }
     catch { continue }
     if (!reviewText(text)) continue
     const size = Buffer.byteLength(text)

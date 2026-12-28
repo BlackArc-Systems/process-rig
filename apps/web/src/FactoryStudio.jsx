@@ -226,7 +226,7 @@ const importKinds = [
   ["automation", "Automation"], ["stage", "Stage prompt"], ["runner", "Runner"], ["webhook", "Webhook"], ["scorer", "Scorer"],
   ["benchmark-suite", "Benchmark suite"], ["benchmark-task", "Benchmark task"], ["import", "Shared import"],
 ];
-const workerToolIds = ["list_files", "read_file", "read_diff", "write_file", "delete_file", "verify", "web_search", "web_fetch"];
+const workerToolIds = ["list_files", "search_files", "read_file", "read_diff", "write_file", "delete_file", "verify", "web_search", "web_fetch"];
 
 function pathForMarkdown(file, kind, worker = "worker", tool = "verify") {
   const name = toId(file.name.replace(/\.(?:md|markdown|ya?ml)$/i, "")) || kind;

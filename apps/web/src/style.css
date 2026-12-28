@@ -503,6 +503,8 @@ dialog::backdrop { background: #141a11a8; backdrop-filter: blur(5px); }
 .answered-input { display: grid; gap: 6px; justify-items: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
 .answered-input p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .answered-input strong { overflow-wrap: anywhere; }
+.answered-input .rich { font-size: 13px; }
+.answered-input .rich p { white-space: normal; }
 .answered-input :is(small, .answered-why) { color: var(--muted); font-size: 12px; }
 .answered-input.flagged { border-color: var(--amber); }
 .answered-flag { margin-left: 8px; color: var(--amber); }

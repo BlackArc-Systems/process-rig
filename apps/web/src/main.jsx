@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import Markdown from "react-markdown";
+import { questionsIn, typedMarkdown } from "./typed-output.js";
 import remarkGfm from "remark-gfm";
 import {
   Activity, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, BarChart3, Box, Check,
@@ -565,6 +566,7 @@ function Trace({ events, data = [] }) {
     <div><span className={"trace-icon " + (event.data?.ok === false ? "error" : "")}>{event.type.startsWith("behavior.") ? <Code2 size={15}/> : event.type.startsWith("tool") ? <Terminal size={15}/> : (event.type.startsWith("model") || event.type.startsWith("routing")) ? <Sparkles size={15}/> : <Activity size={15}/>}</span>
       <div><strong>{event.message}</strong><small>{event.stageId || "Thread"} · {date(event.time)}{event.data?.durationMs != null && " · " + event.data.durationMs + " ms"}{event.data?.provider && " · " + event.data.provider}{event.data?.model && " · " + event.data.model}</small></div></div>
     {event.data?.note && <p>{event.data.note}</p>}
+    {event.data?.target && <p><code>{event.data.target}</code>{event.data.error && " · " + event.data.error}</p>}
     {event.type === "input.answering" && <p>{event.data.question}</p>}
     {event.type === "input.answered" && <p>{event.data.answer}{event.data.why && " · " + event.data.why}</p>}
     {event.type === "input.escalated" && <p>{{ declined: "The answering worker declined.", flagged: "The answering worker was not sure." }[event.data.cause] ?? "The answering worker failed."}{event.data.failure && " " + event.data.failure}</p>}
@@ -612,9 +614,11 @@ function answersByOutput(thread) {
 
 function AnsweredInputs({ answers = [], workerName }) {
   return answers.map((answer) => <div className={"answered-input" + (answer.flag ? " flagged" : "")} key={answer.time + answer.stageId}>
-    <strong><MessageSquare size={14} aria-hidden="true"/> {workerName(answer.worker)} asked: {answer.question}</strong>
-    <p>{answer.answer}</p>
-    {answer.why && <p className="answered-why">Why: {answer.why}</p>}
+    <strong><MessageSquare size={14} aria-hidden="true"/> {workerName(answer.worker)} asked</strong>
+    <RichText>{answer.question}</RichText>
+    <strong>Answer</strong>
+    <RichText>{answer.answer}</RichText>
+    {answer.why && <><strong>Why</strong><RichText>{answer.why}</RichText></>}
     <small>{answer.answeredBy === "operator" ? "Answered by you" : "Answered by " + workerName(answer.answeredBy) + " · " + answer.confidence + " confidence"}
       {answer.flag && <span className="answered-flag"><CircleAlert size={13} aria-hidden="true"/> Flagged for you to check</span>}</small>
   </div>);
@@ -654,11 +658,11 @@ function InputRequest({ input, worker, workerName, busy, respond }) {
   }
   return <form className="gate-box input-request" onSubmit={submit}>
     <span className="eyebrow"><MessageSquare size={14}/> {worker} needs input</span>
-    <h2>{input.question}</h2>
-    <p>{input.reason}</p>
+    <RichText>{input.question}</RichText>
+    <RichText>{input.reason}</RichText>
     {input.suggestion && <div className="answered-input flagged">
       <strong>{workerName(input.suggestion.answeredBy)} was not sure and suggests:</strong>
-      <p>{input.suggestion.answer}</p>
+      <RichText>{input.suggestion.answer}</RichText>
       {input.suggestion.why && <p className="answered-why">Why: {input.suggestion.why}</p>}
       <small>{input.suggestion.confidence} confidence</small>
       <button type="button" className="secondary" disabled={busy || submitting} onClick={() => setResponse(input.suggestion.answer)}>Use this answer</button>
@@ -683,6 +687,7 @@ function ThreadDetail({ thread, factory, busy, act, open }) {
   const workerName = (id) => factory.workers.find((item) => item.id === id)?.name || id;
   const stage = blueprint?.stages.find((item) => item.id === thread.stageId);
   const answers = answersByOutput(thread);
+  const questions = questionsIn(thread.outputs);
   useEffect(() => {
     if (jump && gate.current) {
       gate.current.focus({ preventScroll: true });
@@ -708,6 +713,7 @@ function ThreadDetail({ thread, factory, busy, act, open }) {
       <div className="detail-actions">
         {thread.gate && <button className="primary review-jump" onClick={() => { setTab("Conversation"); setJump(true); }}><Diamond size={15}/> Review</button>}
         {thread.retryStageId && <button className="primary" disabled={busy} onClick={() => open("retry-stage", thread.retryStageId)}>Retry stage</button>}
+        {thread.canRunAgain && <button className="secondary" disabled={busy} onClick={() => open("run-again")}>Run again</button>}
         {(running(thread) || thread.gate || thread.inputRequest) && <button className="secondary" disabled={busy} onClick={() => open("cancel")}>Cancel</button>}
         <button className="secondary" aria-pressed={inspect} aria-label="Toggle run inspector" onClick={() => setInspect(!inspect)}><Columns2 size={17}/></button></div>
     </div>
@@ -725,7 +731,7 @@ function ThreadDetail({ thread, factory, busy, act, open }) {
           {thread.outputs.map((output, index) => <React.Fragment key={index}>
             {thread.messages?.[index - 1] && <Message name="You" time={thread.messages[index - 1].time}><div className="user-text">{thread.messages[index - 1].text}</div></Message>}
             <AnsweredInputs answers={answers.get(index)} workerName={workerName}/>
-            <Message worker={output.worker} name={workerName(output.worker)}><RichText>{output.text}</RichText></Message>
+            <Message worker={output.worker} name={workerName(output.worker)}><RichText>{typedMarkdown(output.text, questions)}</RichText></Message>
             {output.decisions?.map((decision) => <div className="decision-record" key={decision.gateId}><Diamond size={14}/><span>{decision.approved ? "Approved" : "Rejected"}{decision.response && " · " + decision.response}</span></div>)}
           </React.Fragment>)}
           {thread.conversational && thread.messages?.length > 0 && thread.messages.length >= thread.outputs.length &&
@@ -922,6 +928,7 @@ function App() {
     return () => { stale = true; clearTimeout(delay); clearInterval(backup); events.close(); };
   }, [path, locked, revision, factoryId]);
 
+  const runAgain = () => act(path + "/run-again", {});
   async function act(endpoint, body, method) {
     setBusy(true);
     setError("");
@@ -929,7 +936,7 @@ function App() {
       const result = await request(endpoint === "/threads" ? scope(endpoint) : endpoint, body, method);
       if (method === "DELETE") lock();
       else if (endpoint === "/session") setLocked(false);
-      else if (endpoint === "/threads") location.hash = href(result.id, result.conversational);
+      else if (endpoint === "/threads" || endpoint.endsWith("/run-again")) location.hash = href(result.id, result.conversational);
       else if (path && result.id) setSnapshot((prior) => prior?.path === path ? { ...prior, thread: result } : prior);
       setModal(null);
       refresh((value) => value + 1);
@@ -1010,7 +1017,7 @@ function App() {
           <Overview key={factory.id} factory={factory} threads={runs} create={create} busy={busy}/>}
       </main>
     </div>
-    {modal && factory && <Dialog key={modal.type + (modal.asset || "")} kind={modal.type} title={{ new: isNewChat ? "New conversation" : "New thread", search: "Quick search", spec: "OpenSpec change", patch: "Git patch", review: "Draft review", deliverable: "Deliverable preview", cancel: "Cancel thread", delivery: "Publish draft pull request", "retry-stage": "Retry stage" }[modal.type]} onClose={closeDialog}>
+    {modal && factory && <Dialog key={modal.type + (modal.asset || "")} kind={modal.type} title={{ new: isNewChat ? "New conversation" : "New thread", search: "Quick search", spec: "OpenSpec change", patch: "Git patch", review: "Draft review", deliverable: "Deliverable preview", cancel: "Cancel thread", delivery: "Publish draft pull request", "retry-stage": "Retry stage", "run-again": "Run again" }[modal.type]} onClose={closeDialog}>
       {modal.type === "new" && (composerBlueprints.length ?
         <Composer factory={factory} blueprints={composerBlueprints} initial={{ blueprintId: modal.blueprintId, prompt: modal.prompt, projectId: modal.projectId, focus: true }} create={create} busy={busy}/> :
         <p>Add a workflow in <a href="#/factory">Factory Studio</a> to start a run.</p>)}
@@ -1022,6 +1029,8 @@ function App() {
       {modal.type === "deliverable" && thread && <DeliverablePreview endpoint={deliverableUrl(thread.id, modal.asset)} path={deliverableName(modal.asset)}
         renderMarkdown={(text) => <RichText>{text}</RichText>}/>}
       {modal.type === "cancel" && <><p>Stop this run? Its conversation and activity will remain available.</p><button className="danger" disabled={busy} onClick={() => act(path + "/cancel", {})}>Cancel thread</button></>}
+      {modal.type === "run-again" && <><p>Start a new run of the same request with the factory as it is now. This run stays available. Check any external actions that already ran.</p>
+        <button className="primary" disabled={busy} onClick={runAgain}>Run again</button></>}
       {modal.type === "retry-stage" && <><p>Restart the stage from its workspace checkpoint. The failed attempt stays available. Check any external actions that already ran before retrying.</p>
         <button className="primary" disabled={busy} onClick={() => act(path + "/retry-stage", { attemptId: modal.asset })}>Retry stage</button></>}
       {modal.type === "delivery" && <><p>Publish the completed patch as a draft pull request to <strong>{thread.artifact.delivery.repo}</strong>.</p>

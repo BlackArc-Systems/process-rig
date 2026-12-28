@@ -15,7 +15,7 @@ import { hasOptedOut } from '../../../../packages/composio/src/index.mjs'
 import { changeDirectory, demoSpec, readSpec } from '../../../../packages/engine/src/openspec.mjs'
 import { judgeWorkflow, runWorker, WorkerInputRequired } from '../../../../packages/harness-api/src/index.mjs'
 import { StageTimeLimitError } from '../../../../packages/harness-api/src/time-limit.mjs'
-import { attachmentPath, exportPatch, inspectWorkspacePatch, listDeliverables, prepareAttachedWorkspace, prepareWorkspace, readTrackedFile, useWorkspaceTool, workspacePath } from '../../../../packages/sandbox/src/index.mjs'
+import { attachmentPath, exportPatch, inspectWorkspacePatch, listDeliverables, prepareAttachedWorkspace, prepareWorkspace, readTrackedFile, readWorkspaceFile, useWorkspaceTool, workspacePath } from '../../../../packages/sandbox/src/index.mjs'
 import { appendArtifactRevision, collectReviewFiles, createArtifactReview, readArtifactReview, summarizeArtifactReview } from './artifact-review.mjs'
 import { checkpointWorkspace, exists, restoreWorkspace } from './stage-workspace.mjs'
 import { createRunData } from '../../../../packages/run-data/src/index.mjs'
@@ -76,6 +76,9 @@ function reviewAccess(thread, review) {
   return { canEdit: current && Boolean(review.versions.at(-1).files.length), canRequestChanges: current }
 }
 
+const canRunAgain = (thread, conversational) => !conversational && !thread.benchmark && !thread.hookParent && !thread.hookHold &&
+  ['completed', 'failed', 'canceled', 'rejected'].includes(thread.status)
+
 function publicThread(thread, detail = false) {
   const { state, definition, specDocuments, modelSelection, automationKey, eventContext,
     artifactReviews, reviewRequest, reviewToApply, hookHold, hookLineage, hookRootId, hookResults,
@@ -87,6 +90,7 @@ function publicThread(thread, detail = false) {
     result.artifact = null
     result.hookWait = { pending: hookHold.pending.length, children: hookHold.children }
   }
+  result.canRunAgain = canRunAgain(thread, result.conversational)
   result.hasSpec = Boolean(specDocuments?.length)
   result.retryStageId = thread.status === 'failed' && !thread.benchmark ? stageAttempt?.id : undefined
   if (!detail) return result
@@ -518,7 +522,7 @@ export function createThreads(config, factories, store) {
             })
             if (review.spec) await readSpec(scratch, thread.id)
             files = await Promise.all(files.map(async ({ path }) => ({
-              path, text: await useWorkspaceTool(scratch, 'read_file', { path }, false),
+              path, text: await readWorkspaceFile(scratch, path),
             })))
           } finally { await rm(scratch, { recursive: true, force: true }) }
         } else {
@@ -1067,6 +1071,14 @@ export function createThreads(config, factories, store) {
     return get(id)
   }
 
+  // A new run of the same request or card, with the factory as it is now.
+  function runAgain(id) {
+    const thread = find(id)
+    if (!publicThread(thread).canRunAgain) throw new HttpError(409, 'Only a finished workflow run can start again')
+    const { title, prompt, blueprintId, projectId, attachments, factoryId, eventContext } = thread
+    return create({ title, prompt, blueprintId, projectId, attachments }, factoryId, undefined, eventContext, { automation: true })
+  }
+
   function retryStage(id, body) {
     const thread = find(id)
     if (thread.status !== 'failed' || !thread.stageAttempt || thread.stageAttempt.id !== body.attemptId || thread.benchmark) {
@@ -1116,7 +1128,7 @@ export function createThreads(config, factories, store) {
     if (thread.status !== 'completed' || !thread.artifact?.files?.some((file) => file.path === path)) {
       throw new HttpError(404, 'Deliverable not found')
     }
-    try { return await useWorkspaceTool(workspacePath(config.dataDir, id), 'read_file', { path }, false) }
+    try { return await readWorkspaceFile(workspacePath(config.dataDir, id), path) }
     catch { throw new HttpError(404, 'Deliverable is unavailable') }
   }
 
@@ -1131,7 +1143,7 @@ export function createThreads(config, factories, store) {
   return {
     workspaceChangeset,
     changes, create, createBenchmark, gate, cancel, get, message, patch, spec, retryDelivery, deliverable,
-    respondToInput, retryStage, failedPatch,
+    respondToInput, retryStage, runAgain, failedPatch,
     getReview, editReview, requestReviewChanges,
     evaluationDefinition: (id) => find(id).definition,
     list: (factoryId) => store.list(factoryId).map((thread) => publicThread(thread)),

@@ -17,13 +17,29 @@ import { defaultModelIdleMinutes } from '../../model-providers/src/idle.mjs'
 
 function tool(name, description, required = ['path']) {
   const properties = { path: { type: 'string', description: 'Relative path within the repository' } }
-  if (name === 'write_file') properties.content = { type: 'string', description: 'Full UTF-8 file contents' }
+  if (name === 'read_file') {
+    properties.offset = { type: 'integer', minimum: 1, description: 'First line to read, from 1' }
+    properties.limit = { type: 'integer', minimum: 1, maximum: 4000, description: 'Most lines to read' }
+  }
+  if (name === 'write_file') {
+    properties.content = { type: 'string', description: 'Full UTF-8 file contents, or the new text when replaces is given' }
+    properties.replaces = { type: 'string', description: 'Exact text that is in the file once. Only this text changes and the rest of the file stays. To add to the end, give the last lines here and repeat them in content' }
+  }
   return { type: 'function', function: { name, description, parameters: { type: 'object', properties, required, additionalProperties: false } } }
 }
 
+const searchTool = { type: 'function', function: {
+  name: 'search_files', description: 'Find exact text in every file of the repository. Returns each path, line number and line. Use it first to find where something is, then read those lines',
+  parameters: { type: 'object', required: ['query'], additionalProperties: false, properties: {
+    query: { type: 'string', description: 'Exact text on one line' },
+    path: { type: 'string', description: 'Only search in this folder or file' },
+    ignoreCase: { type: 'boolean' },
+  } },
+} }
 const readTools = [
+  searchTool,
   tool('list_files', 'List a repository directory. Omit path for the root.', []),
-  tool('read_file', 'Read a UTF-8 source file'),
+  tool('read_file', 'Read a UTF-8 source file. A file over 128 KiB, or a call with offset or limit, returns one part as JSON: text, totalLines and nextOffset. Read on from nextOffset, or search first'),
 ]
 const diffTool = { type: 'function', function: {
   name: 'read_diff', description: 'Read the Git patch for the current workspace against its checkout base',
@@ -37,14 +53,16 @@ const verificationTool = {
   },
 }
 const writeTools = [
-  tool('write_file', 'Write or replace a source file', ['path', 'content']),
+  tool('write_file', 'Write a source file, or change one piece of it with replaces', ['path', 'content']),
   tool('delete_file', 'Delete a source file in the workspace'),
 ]
+
+const readNames = readTools.map(({ function: { name } }) => name)
 
 const inputTool = {
   type: 'function',
   function: {
-    name: 'request_input', description: 'Pause this stage and ask the operator for information, a file, or a decision needed to continue',
+    name: 'request_input', description: 'Pause this stage and ask the operator for information, a file, or a decision needed to continue. Write the question in Markdown: the question first, then each option on its own list line',
     parameters: { type: 'object', additionalProperties: false, required: ['question', 'reason'],
       properties: { question: { type: 'string' }, reason: { type: 'string' } } },
   },
@@ -67,6 +85,14 @@ const webTools = [
     return { kind: 'fetch', url, question: webText(question, 1_000) }
   } },
 ]
+
+// A hook rule that keeps a worker from reading a path also keeps that path out of its search results.
+export function readableMatches(hooks, content) {
+  const result = JSON.parse(content)
+  return JSON.stringify({ ...result, matches: result.matches.filter(({ path }) => {
+    try { checkHookPolicies(hooks, 'read_file', path); return true } catch { return false }
+  }) })
+}
 
 export class WorkerInputRequired extends Error {
   constructor(question, reason, stageId, worker, { id, suggestion } = {}) {
@@ -357,6 +383,8 @@ export async function runWorker({ config, worker, stage, thread, repo, attachedR
               content = JSON.stringify(evidence)
               ok = result.exitCode === 0
             } else {
+              const subject = args?.path ?? args?.query
+              if (typeof subject === 'string') evidence = { target: redact(subject).slice(0, 300) }
               if (['write_file', 'delete_file'].includes(call.name) && typeof args?.path === 'string' &&
                   thread.definition.governance?.protectedPaths?.some((path) => args.path === path || args.path.startsWith(path + '/'))) {
                 throw new Error('Factory governance protects this path from changes')
@@ -371,10 +399,11 @@ export async function runWorker({ config, worker, stage, thread, repo, attachedR
                 if (!allowed) throw new Error('This path is outside the worker’s write scope')
               }
               const target = args?.repository === undefined ? repo : attachedRepositories?.get(args.repository)
-              if (!target || (args?.repository !== undefined && !['read_file', 'list_files'].includes(call.name))) {
+              if (!target || (args?.repository !== undefined && !readNames.includes(call.name))) {
                 throw new Error('This tool cannot use the selected repository')
               }
               content = await useWorkspaceTool(target, call.name, args, canWrite)
+              if (call.name === 'search_files') content = readableMatches(hooks, content)
               ok = true
             }
           } catch (error) {
@@ -386,6 +415,8 @@ export async function runWorker({ config, worker, stage, thread, repo, attachedR
               continue
             }
             content = `Tool error: ${error.code || error.message}`
+            // Only the workspace tools: an integration's error could hold private text.
+            if (evidence?.target) evidence.error = redact(String(error.code || error.message)).slice(0, 300)
           }
           onTrace('tool', { name: toolNames.has(call.name) ? call.name : 'unknown', ok,
             durationMs: Math.round(performance.now() - started), ...evidence })

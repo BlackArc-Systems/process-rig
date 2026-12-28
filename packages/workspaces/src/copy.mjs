@@ -3,7 +3,7 @@
 import { constants } from 'node:fs'
 import { appendFile, lstat, open, readdir, readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
-import { inspectPath, pathParts } from '../../sandbox/src/index.mjs'
+import { inspectPath, pathParts, textPart } from '../../sandbox/src/index.mjs'
 import { includes, sha256, walkFolder } from './index.mjs'
 import { applyOps, checkState, getAt, openState, serializeState } from './state.mjs'
 
@@ -35,23 +35,9 @@ export async function listCopy(work, path) {
     ...(entry.isFile() && { bytes: (await lstat(join(target, entry.name))).size }) }))) }
 }
 
-// Line paging: offset is the first line (from 1), limit the most lines (up to 4000), and each part stays under 128 KiB.
-export async function readPart(work, path, offset = 1, limit = 4000) {
-  if (!Number.isInteger(offset) || offset < 1) throw new Error('offset is a line number from 1')
-  if (!Number.isInteger(limit) || limit < 1 || limit > 4000) throw new Error('limit is 1 to 4000 lines')
+export async function readPart(work, path, offset, limit) {
   const { text, sha256: digest } = await readText(work, path)
-  const lines = text.split(/(?<=\n)/)
-  const totalLines = lines.length
-  let size = 0
-  let end = offset - 1
-  while (end < lines.length && end < offset - 1 + limit) {
-    const next = Buffer.byteLength(lines[end])
-    if (size + next > partLimit && end > offset - 1) break
-    if (next > partLimit) throw new Error('Line ' + (end + 1) + ' is longer than 128 KiB')
-    size += next
-    end++
-  }
-  return { path, sha256: digest, totalLines, nextOffset: end < lines.length ? end + 1 : null, text: lines.slice(offset - 1, end).join('') }
+  return { path, sha256: digest, ...textPart(text, offset, limit) }
 }
 
 // Exact text only: a model-written regular expression could hang the host.

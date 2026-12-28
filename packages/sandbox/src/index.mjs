@@ -7,6 +7,8 @@ import { promisify } from 'node:util'
 
 const execute = promisify(execFile)
 const maxFile = 128 * 1024
+const maxSource = 100 * 1024 * 1024 // GitHub's own limit for one file
+const maxMatches = 200
 const maxPatch = 8 * 1024 * 1024
 
 // Background maintenance leaves short-lived lock files that would break a workspace checkpoint.
@@ -139,7 +141,7 @@ export async function listDeliverables(repo, signal) {
     try {
       const inspected = await inspectPath(repo, pathParts(path))
       const stat = await lstat(inspected)
-      if (stat.isFile() && stat.size <= maxFile) paths.push({ path, size: stat.size })
+      if (stat.isFile()) paths.push({ path, size: stat.size })
     } catch {
       // Non-regular files and files without portable paths remain in the patch.
     }
@@ -181,6 +183,70 @@ export async function inspectPath(repo, parts, createParents = false) {
   return path
 }
 
+// Line paging: offset is the first line (from 1), limit the most lines (up to 4000), and each part stays under 128 KiB.
+export function textPart(text, offset = 1, limit = 4000) {
+  if (!Number.isInteger(offset) || offset < 1) throw new Error('offset is a line number from 1')
+  if (!Number.isInteger(limit) || limit < 1 || limit > 4000) throw new Error('limit is 1 to 4000 lines')
+  const lines = splitLines(text)
+  let size = 0
+  let end = offset - 1
+  while (end < lines.length && end < offset - 1 + limit) {
+    const next = Buffer.byteLength(lines[end])
+    if (size + next > maxFile && end > offset - 1) break
+    if (next > maxFile) {
+      return { totalLines: lines.length, nextOffset: end + 1 < lines.length ? end + 2 : null, cutLine: end + 1, text: lines[end].slice(0, maxFile / 4) }
+    }
+    size += next
+    end++
+  }
+  return { totalLines: lines.length, nextOffset: end < lines.length ? end + 1 : null, text: lines.slice(offset - 1, end).join('') }
+}
+
+const splitLines = (text) => text.split(/(?<=\n)/)
+
+export function replaceOnce(text, old, replacement) {
+  const first = text.indexOf(old)
+  if (first < 0) throw new Error('The text to replace was not found')
+  if (text.indexOf(old, first + 1) >= 0) throw new Error('The text to replace is in the file more than once. Include more of the lines around it')
+  return text.slice(0, first) + replacement + text.slice(first + old.length)
+}
+
+async function readSource(repo, parts) {
+  const path = await inspectPath(repo, parts)
+  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  try {
+    const info = await handle.stat()
+    if (!info.isFile()) throw new Error('Expected a file')
+    if (info.size > maxSource) throw new Error('The file is too large to read')
+    return { size: info.size, bytes: await handle.readFile() }
+  } finally {
+    await handle.close()
+  }
+}
+
+export async function readWorkspaceFile(repo, path) {
+  return new TextDecoder('utf-8', { fatal: true }).decode((await readSource(repo, pathParts(path))).bytes)
+}
+
+// Exact text only. --no-index searches the folder as it is, without links and .git, also when it is not a repository.
+async function searchFiles(repo, { query, path, ignoreCase }) {
+  if (typeof query !== 'string' || !query || query.length > 500 || /[\n\0]/.test(query)) throw new Error('query is one line of text, up to 500 characters')
+  await inspectPath(repo, pathParts(path, true))
+  let output, truncated = false
+  try {
+    ({ stdout: output } = await git(['--literal-pathspecs', 'grep', '--no-index', '--no-color', '--full-name', '-I', '-n', '-z', '-F',
+      ...(ignoreCase === true ? ['-i'] : []), '-e', query, '--', path ?? '.'], repo))
+  } catch (error) {
+    if (error.code === 1) return { matches: [], truncated: false }
+    if (error.code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') throw new Error('The search failed')
+    output = error.stdout
+    truncated = true
+  }
+  const rows = output.toString('utf8').split('\n').map((row) => row.split('\0')).filter((row) => row.length >= 3)
+  return { matches: rows.slice(0, maxMatches).map(([file, line, ...text]) => ({ path: file, line: Number(line), text: text.join('').slice(0, 300) })),
+    truncated: truncated || rows.length > maxMatches }
+}
+
 export async function useWorkspaceTool(repo, name, args, canWrite) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Expected tool arguments')
   if (name === 'list_files') {
@@ -192,28 +258,26 @@ export async function useWorkspaceTool(repo, name, args, canWrite) {
       .slice(0, 300)
       .map((entry) => ({ name: entry.name, type: entry.isDirectory() ? 'directory' : 'file' })))
   }
+  if (name === 'search_files') return JSON.stringify(await searchFiles(repo, args))
   const parts = pathParts(args.path)
   if (name === 'read_file') {
-    const path = await inspectPath(repo, parts)
-    const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
-    try {
-      const info = await handle.stat()
-      if (!info.isFile() || info.size > maxFile) throw new Error('Expected a file up to 128 KiB')
-      const buffer = await handle.readFile()
-      return new TextDecoder('utf-8', { fatal: true }).decode(buffer)
-    } finally {
-      await handle.close()
-    }
+    const { size, bytes } = await readSource(repo, parts)
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    return size > maxFile || args.offset !== undefined || args.limit !== undefined ? JSON.stringify(textPart(text, args.offset, args.limit)) : text
   }
   if (!canWrite) throw new Error('This worker has read-only workspace access')
   if (name === 'write_file') {
-    if (typeof args.content !== 'string' || Buffer.byteLength(args.content) > maxFile) {
-      throw new Error('Expected UTF-8 content up to 128 KiB')
+    if (typeof args.content !== 'string') throw new Error('Expected UTF-8 content')
+    let content = args.content
+    if (args.replaces !== undefined) {
+      if (typeof args.replaces !== 'string' || !args.replaces) throw new Error('replaces is the exact text to replace')
+      const { bytes } = await readSource(repo, parts)
+      content = replaceOnce(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes), args.replaces, content)
     }
     const path = await inspectPath(repo, parts, true)
     const handle = await open(path, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o644)
     try {
-      await handle.writeFile(args.content)
+      await handle.writeFile(content)
     } finally {
       await handle.close()
     }

@@ -16,6 +16,12 @@ What changed in each release, newest first.
 
 ## Unreleased
 
+- **Files of any size.** A worker reads a large file in parts, and `write_file` with `replaces` changes one piece of it and leaves the rest. Files over 128 KiB used to fail.
+- **Search.** `search_files` finds exact text in the whole repository, so a worker does not open folders one by one. Add it to a worker's `tools` list when the worker has one.
+- **Readable results.** Questions, answers and other typed results show as headings, lists and labels, not JSON.
+- **Clearer trace.** Each file tool shows its file or search text, and the reason when it fails.
+- **Run again.** A finished run can start again with the same request or card and the current factory.
+- **Optional behavior inputs.** A run with no event leaves out an input that the behavior does not require.
 - **Projects of any size.** Checks and behaviors no longer stop at 32 MiB. The copy lives on disk instead of memory, and copying does not use up the check's time limit. Update a standalone runner together with the control plane.
 - **Reviewers in a parallel scope see the diff.** `read_diff` now shows the changes of the whole run there. It used to return "No changes."
 

@@ -578,7 +578,7 @@ export async function startServer(config = readConfig()) {
         return json(response, 200, await threads.getReview(id, { reviewId, revision: revision === null ? undefined : Number(revision) }))
       }
       if (method === 'PUT') {
-        const result = threads.editReview(id, await readBody(request, 384 * 1024))
+        const result = threads.editReview(id, await readBody(request, 8 * 1024 * 1024))
         store.recordAudit(threads.get(id).factoryId ?? 'default', 'review.edited', 'Operator saved an artifact revision',
           { threadId: id, reviewId: result.id, revision: result.revision })
         return json(response, 200, result)
@@ -620,6 +620,11 @@ export async function startServer(config = readConfig()) {
       return json(response, 200, result)
     }
     if (method === 'POST' && action === 'cancel') return json(response, 200, threads.cancel(id))
+    if (method === 'POST' && action === 'run-again') {
+      const result = threads.runAgain(id)
+      store.recordAudit(result.factoryId ?? 'default', 'run.started_again', 'Operator ran a finished thread again', { threadId: result.id, from: id })
+      return json(response, 201, result)
+    }
     if (method === 'POST' && (action === 'input' || action === 'retry-stage')) {
       const body = await readBody(request, action === 'input' ? 384 * 1024 : undefined)
       const result = action === 'input' ? threads.respondToInput(id, body) : threads.retryStage(id, body)

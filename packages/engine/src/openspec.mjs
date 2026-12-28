@@ -1,4 +1,4 @@
-import { useWorkspaceTool } from '../../sandbox/src/index.mjs'
+import { readWorkspaceFile, useWorkspaceTool } from '../../sandbox/src/index.mjs'
 
 export function changeDirectory(id) {
   return 'openspec/changes/' + id.replace(/^thr_/, 'change-')
@@ -16,7 +16,7 @@ export function demoSpec(thread) {
 
 export async function readSpec(repo, id) {
   const dir = changeDirectory(id)
-  const read = (path) => useWorkspaceTool(repo, 'read_file', { path }, false)
+  const read = (path) => readWorkspaceFile(repo, path)
   const list = async (path) => JSON.parse(await useWorkspaceTool(repo, 'list_files', { path }, false))
   try {
     const capabilities = (await list(dir + '/specs')).filter(({ type }) => type === 'directory')
