@@ -183,6 +183,10 @@ Pass when the load file has every source row.
 
 Build the starter image with `docker build -t processrig-behaviors-python:0.1.0 behaviors/_images/python`. In demo mode with no approved runner, a behavior stage returns its first fixture and marks the record `demo`.
 
+## Mount a persistent workspace
+
+A behavior can read and edit the run copy of a persistent workspace. The manifest lists `mounts: { <name>: { edit: [files] } }`; the stage binds each name with `behavior.mounts: { <name>: <workspace id> }`. The copy is at `$BEHAVIOR_MOUNTS/<name>`. State changes go to `out/state.json` as typed operations; replaced files go to `out/mounts/<name>/`. A fixture can hold `mounts/<name>/**` and `expected-state.json`. See [Persistent workspaces](workspaces.md).
+
 ## See it in Studio
 
 Behavior stages carry a **Code** badge on the blueprint. The trace has a **Code** filter, and each behavior row shows its input and its output record. The run inspector lists every stage data version.
