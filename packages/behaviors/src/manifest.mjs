@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import Ajv2020 from 'ajv/dist/2020.js'
 import addFormats from 'ajv-formats'
 import { parseDocument } from 'yaml'
+import { checkGlob } from '../../workspaces/src/index.mjs'
 
 export const behaviorId = /^[a-z][a-z0-9-]{0,63}$/
 const semver = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
@@ -30,8 +31,8 @@ function readMounts(value, fail) {
     }
     const edit = spec?.edit
     if (edit !== undefined && (!Array.isArray(edit) || edit.length > 64 || new Set(edit).size !== edit.length ||
-        edit.some((path) => typeof path !== 'string' || !relativeFile.test(path) || path.split('/').some((part) => part === '..' || part === '.')))) {
-      fail('mount ' + name + ': edit must list relative file paths')
+        edit.some((path) => typeof path !== 'string' || !(relativeFile.test(path) || /[*?]/.test(path)) || !checkGlob(path)))) {
+      fail('mount ' + name + ': edit must list relative file paths or globs (*, **, ?)')
     }
     mounts[name] = edit?.length ? { edit: [...edit] } : {}
   }

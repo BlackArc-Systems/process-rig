@@ -114,3 +114,24 @@ open(os.path.join(os.environ["BEHAVIOR_OUT"], "mounts", "state", "other.json"), 
   assert.match(failed.events.at(-1).message, /not in the edit list/)
   await mkdir(join(root, 'unused'), { recursive: true })
 })
+
+test('a mount edit list may hold globs: runs/** lets a behavior add files under a new folder, nothing else', docker, async (t) => {
+  const { runBehavior } = await import('../packages/sandbox/src/behavior.mjs')
+  const root = await tempFolder(t)
+  const write = (path) => `import json, os
+p = os.path.join(os.environ["BEHAVIOR_OUT"], "mounts", "log", ${JSON.stringify(path)})
+os.makedirs(os.path.dirname(p), exist_ok=True)
+open(p, "w").write("{}")
+json.dump({"status": "ok"}, open(os.path.join(os.environ["BEHAVIOR_OUT"], "output.json"), "w"))
+`
+  const manifest = sampleManifest({ id: 'filer', description: 'File a run.', mounts: { log: { edit: ['history.yaml', 'runs/**'] } },
+    inputs: { type: 'object', additionalProperties: false, properties: {} },
+    outputs: { type: 'object', required: ['status'], properties: { status: { enum: ['ok'] } } } })
+  const fixtures = { one: [{}, { status: 'ok' }], two: [{}, { status: 'ok' }] }
+  const mount = await tempFolder(t)
+  const good = await readBehavior(directoryTree(await writeBehavior(join(root, 'a'), { manifest, script: write('runs/2026-w52/plan.json'), fixtures })), { label: 'a' })
+  const run = await runBehavior({ behavior: good, input: {}, image, mounts: { log: mount }, signal: AbortSignal.timeout(60_000) })
+  assert.deepEqual(run.mountFiles.map(({ path }) => path), ['runs/2026-w52/plan.json'])
+  const bad = await readBehavior(directoryTree(await writeBehavior(join(root, 'b'), { manifest, script: write('other/plan.json'), fixtures })), { label: 'b' })
+  await assert.rejects(runBehavior({ behavior: bad, input: {}, image, mounts: { log: mount }, signal: AbortSignal.timeout(60_000) }), /not in the edit list/)
+})

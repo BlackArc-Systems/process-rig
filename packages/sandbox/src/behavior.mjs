@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { compileSchema, schemaErrors } from '../../behaviors/src/manifest.mjs'
 import { applyOps, formatOf, openState } from '../../workspaces/src/state.mjs'
+import { globPattern } from '../../workspaces/src/index.mjs'
 
 const execute = promisify(execFile)
 const archiveLimit = 32 * 1024 * 1024
@@ -235,7 +236,7 @@ export async function runBehavior({ behavior, input, responses, phase = 'run', i
 // Every path must be in the mount's edit list.
 async function collectMountChanges(behavior, out) {
   const mountFiles = []
-  const editable = (mount, path) => Boolean(behavior.mounts?.[mount]?.edit?.includes(path))
+  const editable = (mount, path) => Boolean(behavior.mounts?.[mount]?.edit?.some((entry) => entry === path || (/[*?]/.test(entry) && globPattern(entry).test(path))))
   let size = 0
   for (const path of await walkFiles(join(out, 'mounts'))) {
     const [mount, ...rest] = path.split('/')

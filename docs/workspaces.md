@@ -87,7 +87,7 @@ count:
     behavior: { use: tally@1, mounts: { state: tally }, with: { by: 1 } }
 ```
 
-The manifest lists the mounts it takes and the files it may edit:
+The manifest lists the mounts it takes and the files it may edit (exact paths or globs such as `runs/**`):
 
 ```yaml
 mounts:
