@@ -1,4 +1,9 @@
+import { tokenUsage } from './cache.mjs'
+
 export const anthropicTurn = Symbol.for('blackarc.anthropicTurn')
+
+// Two marks: the tools and instructions, which every turn shares, and the newest block, which the next turn builds on.
+const cached = (block) => ({ ...block, cache_control: { type: 'ephemeral' } })
 
 function argumentObject(json) {
   try {
@@ -48,6 +53,8 @@ export async function anthropic({ profile, model, messages, tools, signal, send 
   const base = String(profile.baseUrl).replace(/\/+$/, '')
   const provider = profile.id ?? 'anthropic'
   const { system, turns } = conversation(messages, model, base, provider)
+  const newest = turns.at(-1)?.content
+  if (newest) newest.push(cached(newest.pop()))
   const response = await send({
     provider,
     url: base + '/messages',
@@ -59,7 +66,7 @@ export async function anthropic({ profile, model, messages, tools, signal, send 
       model,
       max_tokens: profile.maxOutputTokens ?? 4096,
       messages: turns,
-      ...(system ? { system } : {}),
+      ...(system ? { system: [cached({ type: 'text', text: system })] } : {}),
       ...(tools?.length ? { tools: tools.map(({ function: tool }) => ({
         name: tool.name,
         description: tool.description,
@@ -89,13 +96,9 @@ export async function anthropic({ profile, model, messages, tools, signal, send 
     return { id, type: 'function', function: { name, arguments: JSON.stringify(input) } }
   })
   if (reason === 'tool_use' && !calls.length) throw new Error('Model returned an invalid tool call')
-  const usage = response.usage && {
-    prompt_tokens: Number.isSafeInteger(response.usage.input_tokens)
-      ? response.usage.input_tokens + (response.usage.cache_creation_input_tokens ?? 0) +
-        (response.usage.cache_read_input_tokens ?? 0)
-      : undefined,
-    completion_tokens: response.usage.output_tokens,
-  }
+  const { input_tokens: fresh, cache_read_input_tokens: read, cache_creation_input_tokens: written, output_tokens: output } = response.usage ?? {}
+  const usage = response.usage && tokenUsage({ output, cached: read, written,
+    input: Number.isSafeInteger(fresh) ? fresh + (written ?? 0) + (read ?? 0) : undefined })
   const message = { content: text || null }
   if (calls.length) {
     message.tool_calls = calls

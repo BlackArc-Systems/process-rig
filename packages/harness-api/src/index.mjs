@@ -289,7 +289,8 @@ export async function runWorker({ config, worker, stage, thread, repo, attachedR
           const result = await requestModel(selected, messages, tools, deadline, { idleMs: modelIdleMs })
           response = result.message
           onTrace('model', { provider: profile.id, model: redact(model), ok: true, durationMs: Math.round(performance.now() - started),
-            inputTokens: result.usage?.prompt_tokens, outputTokens: result.usage?.completion_tokens })
+            inputTokens: result.usage?.prompt_tokens, cachedInputTokens: result.usage?.cached_tokens,
+            cacheWriteTokens: result.usage?.cache_write_tokens, outputTokens: result.usage?.completion_tokens })
         } catch (error) {
           onTrace('model', { provider: profile.id, model: redact(model), ok: false, durationMs: Math.round(performance.now() - started) })
           throw error

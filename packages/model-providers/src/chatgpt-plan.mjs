@@ -1,4 +1,6 @@
+import { conversationKey } from './cache.mjs'
 import { defaultModelIdleMinutes, idleWatch, watchedBody } from './idle.mjs'
+import { responsesUsage } from './openai.mjs'
 
 const endpoint = 'https://api.openai.com/v1'
 const namespace = 'blackarc'
@@ -183,8 +185,7 @@ function normalizedOutput(result, profile, model, tools) {
       items: items.filter((item) => item.type !== 'reasoning' || typeof item.encrypted_content === 'string'),
     }
   }
-  const usage = result.usage && { prompt_tokens: result.usage.input_tokens, completion_tokens: result.usage.output_tokens }
-  return { message, usage }
+  return { message, usage: responsesUsage(result.usage) }
 }
 
 /** One streamed plan request, returned as its completed response. */
@@ -208,6 +209,7 @@ export async function chatgptPlan({ profile, model, messages, tools = [], signal
   const result = await planResponse(profile, {
     model, ...conversation(profile, model, messages),
     store: false,
+    prompt_cache_key: conversationKey(messages),
     stream: true,
     include: ['reasoning.encrypted_content'],
     ...(definitions.length ? { tools: [{

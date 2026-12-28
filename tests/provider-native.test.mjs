@@ -29,8 +29,8 @@ test('Anthropic Messages replays native thinking blocks and groups tool results'
     assert.equal(input.headers['x-api-key'], 'fake')
     assert.equal(input.signal, signal)
     assert.equal(input.body.max_tokens, 5000)
-    assert.equal(input.body.system, messages[0].content)
-    assert.deepEqual(input.body.messages, [{ role: 'user', content: [{ type: 'text', text: messages[1].content }] }])
+    assert.deepEqual(input.body.system, [{ type: 'text', text: messages[0].content, cache_control: { type: 'ephemeral' } }])
+    assert.deepEqual(input.body.messages, [{ role: 'user', content: [{ type: 'text', text: messages[1].content, cache_control: { type: 'ephemeral' } }] }])
     assert.deepEqual(input.body.tools, [{ name: 'read_file', description: 'Read a file', input_schema: parameters }])
     return {
       stop_reason: 'tool_use',
@@ -42,7 +42,7 @@ test('Anthropic Messages replays native thinking blocks and groups tool results'
   assert.deepEqual(result.message[anthropicTurn].content, nativeContent)
   assert.doesNotMatch(JSON.stringify(result.message), /opaque-fixture/)
   assert.equal(result.message.tool_calls[0].function.arguments, '{"path":"a.txt"}')
-  assert.deepEqual(result.usage, { prompt_tokens: 21, completion_tokens: 6 })
+  assert.deepEqual(result.usage, { prompt_tokens: 21, completion_tokens: 6, cached_tokens: 3, cache_write_tokens: 2 })
 
   const followup = await anthropic({
     ...request,
@@ -57,7 +57,7 @@ test('Anthropic Messages replays native thinking blocks and groups tool results'
         { role: 'assistant', content: nativeContent },
         { role: 'user', content: [
           { type: 'tool_result', tool_use_id: 'toolu_a', content: 'contents A' },
-          { type: 'tool_result', tool_use_id: 'toolu_b', content: 'contents B' },
+          { type: 'tool_result', tool_use_id: 'toolu_b', content: 'contents B', cache_control: { type: 'ephemeral' } },
         ] },
       ])
       return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'A and B.' }] }

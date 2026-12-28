@@ -195,7 +195,7 @@ test('a connected Claude account runs worker turns through the official program 
   assert.equal(message.content, 'Reading it.')
   assert.equal(message.tool_calls[0].function.name, 'read_file')
   assert.equal(message.tool_calls[0].function.arguments, '{"path":"a.txt"}')
-  assert.deepEqual(usage, { prompt_tokens: 12, completion_tokens: 3 })
+  assert.deepEqual(usage, { prompt_tokens: 12, completion_tokens: 3, cached_tokens: 7, cache_write_tokens: 0 })
   const seen = await claude.seen()
   assert.equal(seen.args[seen.args.indexOf('--tools') + 1], '')
   for (const flag of ['--safe-mode', '--strict-mcp-config', '--no-session-persistence']) assert.ok(seen.args.includes(flag), flag)

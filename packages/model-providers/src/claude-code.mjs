@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { tokenUsage } from './cache.mjs'
 import { defaultModelIdleMinutes, idleWatch } from './idle.mjs'
 
 const passedOn = ['HOME', 'PATH', 'USER', 'LOGNAME', 'LANG', 'TMPDIR', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_OAUTH_TOKEN', 'XDG_CONFIG_HOME', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS']
@@ -38,16 +39,17 @@ export function claudeStatus(command) {
   })
 }
 
-/** One run of the program. Returns its final result record and the names of any of its own tools it used. */
+/** One run of the program. The input is text, or a list of content blocks. Returns its final result record and the names of any of its own tools it used. */
 export async function runClaude({ command, model, system, input, schema, tools = [], allowed = tools, signal, idleMs = defaultModelIdleMinutes * 60_000, provider = 'claude-account' }) {
   const directory = await mkdtemp(join(tmpdir(), 'processrig-claude-'))
   const watch = idleWatch(signal, idleMs, provider)
   try {
     const systemFile = join(directory, 'system.txt')
     await writeFile(systemFile, system, { mode: 0o600 })
+    const blocks = Array.isArray(input)
     const args = ['-p', '--model', model, '--safe-mode', '--strict-mcp-config', '--no-session-persistence', '--disable-slash-commands',
       '--permission-prompts', 'none', '--tools', tools.join(','), ...(allowed.length ? ['--allowedTools', allowed.join(',')] : []),
-      '--system-prompt-file', systemFile, '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
+      '--system-prompt-file', systemFile, '--output-format', 'stream-json', ...(blocks ? ['--input-format', 'stream-json'] : []), '--verbose', '--include-partial-messages',
       ...(schema ? ['--json-schema', JSON.stringify(schema)] : [])]
     let result
     const used = []
@@ -56,7 +58,7 @@ export async function runClaude({ command, model, system, input, schema, tools =
       let buffer = ''
       child.on('error', (error) => reject(error.code === 'ENOENT' ? new Error('Install Claude Code on this host to use the Claude account') : error))
       child.stdin.on('error', () => {})
-      child.stdin.end(input)
+      child.stdin.end(blocks ? JSON.stringify({ type: 'user', message: { role: 'user', content: input } }) + '\n' : input)
       child.stdout.setEncoding('utf8')
       child.stdout.on('data', (chunk) => {
         watch.touch()
@@ -91,10 +93,22 @@ export async function runClaude({ command, model, system, input, schema, tools =
 }
 
 function usageOf(usage) {
-  return usage && {
-    prompt_tokens: (usage.input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0),
-    completion_tokens: usage.output_tokens,
+  return usage && tokenUsage({ cached: usage.cache_read_input_tokens, written: usage.cache_creation_input_tokens, output: usage.output_tokens,
+    input: (usage.input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) })
+}
+
+/**
+ * The conversation as one block per worker turn: each model answer with the tool results that follow it. A new turn
+ * adds one block and leaves the others as they were, so the cache serves them. One long text would be read again in
+ * full every turn, and one block per message can put more blocks in a turn than the cache looks back over.
+ */
+export function conversationBlocks(messages) {
+  const turns = []
+  for (const message of messages) {
+    if (message.role === 'assistant' || !turns.length) turns.push([message])
+    else turns.at(-1).push(message)
   }
+  return turns.map((turn) => ({ type: 'text', text: JSON.stringify(turn) }))
 }
 
 function turnSchema(names) {
@@ -106,7 +120,7 @@ function turnSchema(names) {
 }
 
 function turnInstructions(tools) {
-  return ['The user message is a JSON list with the conversation so far. Write the next assistant turn.',
+  return ['The user message holds the conversation so far, in order, as JSON lists of messages. Write the next assistant turn.',
     tools.length
       ? 'StructuredOutput is the only function you can call here, and you call it once. The outside tools below are not functions: you request one by adding an entry to the tool_calls list of StructuredOutput, with its name and with its arguments as JSON text. The host runs the requests after your turn, and the results come back in the conversation as messages with role "tool". How to finish: if your instructions say to finish by calling an outside tool, such as submit_result, your last turn must request that tool in tool_calls, because an answer in content does not count. Otherwise leave tool_calls empty and put the full answer in content. Never mention this format in content.\n\nOutside tools:\n' +
         tools.map(({ function: tool }) => JSON.stringify({ name: tool.name, description: tool.description, parameters: tool.parameters })).join('\n')
@@ -119,7 +133,7 @@ export async function claudeCode({ profile, model, messages, tools = [], signal,
   const names = tools.map(({ function: tool }) => tool.name)
   const { result, usage } = await runClaude({
     command: profile.command, provider: profile.id, model, signal, idleMs, schema: turnSchema(names),
-    system: [...system, turnInstructions(tools)].join('\n\n'), input: JSON.stringify(turns),
+    system: [...system, turnInstructions(tools)].join('\n\n'), input: conversationBlocks(turns),
   })
   const output = result.structured_output
   if (!output || typeof output.content !== 'string') throw new Error('Model did not return a message')

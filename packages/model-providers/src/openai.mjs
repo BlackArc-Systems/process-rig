@@ -1,7 +1,17 @@
+import { conversationKey, tokenUsage } from './cache.mjs'
+
 export const providerTurn = Symbol.for('blackarc.providerTurn')
 
 function authorization(profile) {
   return profile.apiKey ? { Authorization: 'Bearer ' + profile.apiKey } : {}
+}
+
+// Compatible servers can refuse fields they do not know, so only the services that document these get them.
+function cacheFields({ baseUrl }, model, messages) {
+  const host = URL.canParse(baseUrl) ? new URL(baseUrl).hostname : ''
+  if (host === 'api.openai.com') return { prompt_cache_key: conversationKey(messages) }
+  if (host !== 'openrouter.ai') return {}
+  return { session_id: conversationKey(messages), ...(/^~?anthropic\//.test(model) && { cache_control: { type: 'ephemeral' } }) }
 }
 
 export async function chat({ profile, model, messages, tools, signal, send }) {
@@ -11,7 +21,7 @@ export async function chat({ profile, model, messages, tools, signal, send }) {
   })
   const { choices, usage } = await send({
     url: profile.baseUrl + '/chat/completions', headers: authorization(profile), signal, provider: profile.id,
-    body: { model, messages: requestMessages, ...(tools.length && { tools }), [profile.tokenField]: profile.maxOutputTokens,
+    body: { model, messages: requestMessages, ...cacheFields(profile, model, messages), ...(tools.length && { tools }), [profile.tokenField]: profile.maxOutputTokens,
       ...(profile.thinking !== undefined && { chat_template_kwargs: { enable_thinking: profile.thinking } }) },
   })
   const choice = choices?.[0]
@@ -23,8 +33,12 @@ export async function chat({ profile, model, messages, tools, signal, send }) {
   if (tool_calls?.length && typeof reasoning_content === 'string' && reasoning_content) {
     message[providerTurn] = { reasoningContent: reasoning_content }
   }
-  return { message, usage }
+  return { message, usage: usage && tokenUsage({ input: usage.prompt_tokens, output: usage.completion_tokens,
+    cached: usage.prompt_tokens_details?.cached_tokens, written: usage.prompt_tokens_details?.cache_write_tokens }) }
 }
+
+export const responsesUsage = (usage) => usage && tokenUsage({ input: usage.input_tokens, output: usage.output_tokens,
+  cached: usage.input_tokens_details?.cached_tokens, written: usage.input_tokens_details?.cache_write_tokens })
 
 export async function responses({ profile, model, messages, tools, signal, send }) {
   const instructions = []
@@ -47,7 +61,7 @@ export async function responses({ profile, model, messages, tools, signal, send 
   const result = await send({
     url: profile.baseUrl + '/responses', headers: authorization(profile), signal, provider: profile.id,
     body: {
-      model, input, instructions: instructions.join('\n\n'), store: false, max_output_tokens: profile.maxOutputTokens,
+      model, input, instructions: instructions.join('\n\n'), store: false, prompt_cache_key: conversationKey(messages), max_output_tokens: profile.maxOutputTokens,
       include: ['reasoning.encrypted_content'],
       ...(tools.length && { tools: tools.map(({ function: schema }) => ({ type: 'function', ...schema, strict: false })) }),
     },
@@ -65,5 +79,5 @@ export async function responses({ profile, model, messages, tools, signal, send 
   }))
   const message = { content, tool_calls }
   if (tool_calls.length) message[providerTurn] = { items }
-  return { message, usage: { prompt_tokens: result.usage?.input_tokens, completion_tokens: result.usage?.output_tokens } }
+  return { message, usage: responsesUsage(result.usage) }
 }

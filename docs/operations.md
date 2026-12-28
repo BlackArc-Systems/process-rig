@@ -122,6 +122,20 @@ For gateways such as OpenRouter, LiteLLM, or Groq, use `openai` with the gateway
 | `tokenField` | Chat Completions profiles can set this to `max_tokens` or `max_completion_tokens` for endpoint compatibility. |
 | `thinking` | Optional. `true` or `false` for Chat Completions profiles on a server such as vLLM. It sends `chat_template_kwargs.enable_thinking`. Leave it out for endpoints that do not accept that field. |
 
+### Prompt caching
+
+Every model connection reuses the provider's prompt cache. There is nothing to set. A worker's conversation only grows at its end, so each turn pays full price for the new part and the lower cache price for the rest.
+
+| Connection | How the cache is used |
+| --- | --- |
+| Anthropic API | Marks the instructions with the tools, and the newest message. [Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) |
+| Claude account | Sends one block per worker turn, so earlier turns stay the same. |
+| OpenAI and ChatGPT account | Sends one `prompt_cache_key` for each conversation. [Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching) |
+| OpenRouter | Sends one `session_id` for each conversation, and `cache_control` for Claude models. |
+| Gemini and local servers | The service caches by itself. ProcessRig keeps the conversation order fixed. |
+
+**Run details** shows the tokens read from cache. Each `model.finished` event has `cachedInputTokens` and `cacheWriteTokens` when the provider reports them. Both are part of `inputTokens`.
+
 ### Assign models to workers
 
 A worker can select its own profile in its frontmatter in one of two ways:

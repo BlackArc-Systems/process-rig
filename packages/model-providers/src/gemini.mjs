@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { tokenUsage } from './cache.mjs'
 
 // Native history holds opaque continuation data. A symbol keeps it out of JSON serialization.
 export const geminiTurn = Symbol.for('blackarc.geminiTurn')
@@ -121,9 +122,9 @@ export async function gemini({ profile, model, messages, tools, signal, send }) 
   const count = (first, second) => Number.isSafeInteger(first) || Number.isSafeInteger(second)
     ? (Number.isSafeInteger(first) ? first : 0) + (Number.isSafeInteger(second) ? second : 0)
     : undefined
-  const usage = reported && {
-    prompt_tokens: count(reported.promptTokenCount, reported.toolUsePromptTokenCount),
-    completion_tokens: count(reported.candidatesTokenCount, reported.thoughtsTokenCount),
-  }
+  // Gemini caches repeated openings by itself. Nothing in the request turns it on.
+  const usage = reported && tokenUsage({ cached: reported.cachedContentTokenCount,
+    input: count(reported.promptTokenCount, reported.toolUsePromptTokenCount),
+    output: count(reported.candidatesTokenCount, reported.thoughtsTokenCount) })
   return { message, usage }
 }

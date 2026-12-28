@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { conversationKey } from '../packages/model-providers/src/cache.mjs'
 import { chatgptPlan, discoverChatgptPlan } from '../packages/model-providers/src/chatgpt-plan.mjs'
 
 const profile = { id: 'chatgpt-personal', apiKey: 'provisioned-fixture-token', baseUrl: 'https://ignored.example/v1' }
@@ -36,7 +37,7 @@ test('ChatGPT plan uses public stateless SSE and replays a completed namespaced 
     assert.equal(init.headers.Accept, 'text/event-stream')
     const body = JSON.parse(init.body)
     assert.deepEqual(body, {
-      model, input: [messages[1]], instructions: messages[0].content, store: false, stream: true,
+      model, input: [messages[1]], instructions: messages[0].content, store: false, stream: true, prompt_cache_key: conversationKey(messages),
       include: ['reasoning.encrypted_content'], tools: [{
         type: 'namespace', name: 'blackarc', description: 'Tools provided by the BlackArc workspace.', tools: [{
           type: 'function', name: 'read_file', parameters: { type: 'object' }, strict: false,

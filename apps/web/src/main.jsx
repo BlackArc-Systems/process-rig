@@ -486,12 +486,14 @@ function Inspector({ factory, thread, blueprint, open }) {
   const delivery = thread.artifact?.delivery;
   const priorReviews = (thread.reviewHistory || []).filter(item => item.id !== thread.review?.id);
   const modelEvents = thread.events.filter((event) => event.type === "model.finished");
-  const usage = modelEvents.reduce((sum, event) => sum + (Number(event.data?.inputTokens) || 0) + (Number(event.data?.outputTokens) || 0), 0);
+  const total = (...names) => modelEvents.reduce((sum, event) => sum + names.reduce((part, name) => part + (Number(event.data?.[name]) || 0), 0), 0);
+  const usage = total("inputTokens", "outputTokens");
+  const cached = total("cachedInputTokens");
   return <aside className="thread-inspector">
     <section className="panel configuration"><div className="section-heading"><h2>Run details</h2><Layers3 size={16}/></div>
       <dl><dt>Repository</dt><dd>{thread.projectId || "New workspace"}</dd><dt>Runtime</dt><dd>{thread.mode === "demo" ? "Demo" : "Model"}</dd>
         <dt>Definition</dt><dd><code>{thread.definitionDigest.slice(0, 9)}</code></dd>
-        {modelEvents.length > 0 && <><dt>Model calls</dt><dd>{modelEvents.length}</dd>{usage > 0 && <><dt>Reported tokens</dt><dd>{usage.toLocaleString()}</dd></>}</>}</dl>
+        {modelEvents.length > 0 && <><dt>Model calls</dt><dd>{modelEvents.length}</dd>{usage > 0 && <><dt>Reported tokens</dt><dd>{usage.toLocaleString()}</dd></>}{cached > 0 && <><dt>Read from cache</dt><dd>{cached.toLocaleString()} ({Math.round(100 * cached / total("inputTokens"))}% of input)</dd></>}</>}</dl>
     </section>
     <section className="panel configuration"><div className="section-heading"><h2>Workflow</h2><a className="quiet-button" href="#/blueprint" aria-label="Open blueprint"><ArrowUpRight size={15}/></a></div>
       <ol className="inspection-stages">{blueprint?.stages.map((stage) => {
