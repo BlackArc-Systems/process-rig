@@ -7,10 +7,10 @@ import { defaultModelIdleMinutes, idleWatch, watchedBody } from './idle.mjs'
 
 const adapters = { openai: chat, 'openai-responses': responses, 'chatgpt-plan': chatgptPlan, 'claude-code': claudeCode, anthropic, gemini }
 
+// limit guards memory against a broken server. It is far above any model's longest answer.
 // idleMs ends a request that sends nothing for that long. It restarts on every chunk, so it never caps total time.
-export async function send({ url, headers, body, signal, provider, limit = 512 * 1024, idleMs = defaultModelIdleMinutes * 60_000 }) {
+export async function send({ url, headers, body, signal, provider, limit = 16 * 1024 * 1024, idleMs = defaultModelIdleMinutes * 60_000 }) {
   const payload = body && JSON.stringify(body)
-  if (payload && Buffer.byteLength(payload) > 2 * 1024 * 1024) throw new Error('Model request exceeded its size limit')
   const watch = idleWatch(signal, idleMs, provider)
   try {
     let response

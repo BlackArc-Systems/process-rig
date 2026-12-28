@@ -262,7 +262,7 @@ export function createWorkspaceRuntime({ config, runData }) {
             return { content: JSON.stringify(result), evidence: evidence(id, { path: args.path, sha256: result.sha256 }) }
           } },
           ...(editStateFiles.length ? [{ definition: fn('state_update', 'Change a JSON or YAML state file with typed operations. The result is checked against the file schema.',
-            { workspace: workspaceArg(editable), file: { type: 'string', enum: editStateFiles }, ops: { type: 'array', minItems: 1, maxItems: 50,
+            { workspace: workspaceArg(editable), file: { type: 'string', enum: editStateFiles }, ops: { type: 'array', minItems: 1,
               items: { type: 'object', additionalProperties: false, required: ['op', 'path'], properties: {
                 op: { enum: ['set', 'merge', 'append', 'increment', 'remove'] }, path: { type: 'string', description: 'JSON pointer' },
                 value: { description: 'set: any value. merge: an object. append: one list item.' }, by: { type: 'number', description: 'increment only. Default 1.' } } } } },
