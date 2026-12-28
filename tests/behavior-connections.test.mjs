@@ -9,7 +9,8 @@ import { startServer } from '../apps/server/src/index.mjs'
 import { readBehavior } from '../packages/behaviors/src/manifest.mjs'
 import { directoryTree } from '../packages/behaviors/src/resolve.mjs'
 import { callConnections } from '../packages/behaviors/src/connections.mjs'
-import { readHttpTools } from '../packages/http-tools/src/index.mjs'
+import { noAnswerReason, readHttpTools } from '../packages/http-tools/src/index.mjs'
+import { createServer } from 'node:http'
 import { normalizeNetwork } from '../packages/factory-policy/src/index.mjs'
 import { behaviorTestImage } from './helpers/docker.mjs'
 import { sampleManifest, writeBehavior, writeBehaviorFactory } from './helpers/behaviors.mjs'
@@ -91,6 +92,81 @@ test('a tool not in connections, bad args, a denied host, or too many calls are 
   await assert.rejects(callConnections({ behavior, plan: plan(...Array.from({ length: 51 }, (_, index) => 'SKU-' + index)), httpTools, signal }),
     /at most 50 calls/)
   assert.equal(stub.calls.length, 0)
+})
+
+/** A loopback port with nothing listening on it, so a call there is refused. */
+async function closedPort() {
+  const server = createServer()
+  await new Promise((done) => server.listen(0, '127.0.0.1', done))
+  const { port } = server.address()
+  await new Promise((done) => server.close(done))
+  return 'http://127.0.0.1:' + port + '/'
+}
+
+/** A loopback server that always answers with one HTTP status. */
+async function statusServer(t, status) {
+  const server = createServer((request, response) => response.writeHead(status, { 'Content-Type': 'application/json' }).end('{"error":"down"}'))
+  await new Promise((done) => server.listen(0, '127.0.0.1', done))
+  t.after(() => new Promise((done) => server.close(done)))
+  return 'http://127.0.0.1:' + server.address().port + '/'
+}
+
+test('a call marked allowNoAnswer that gets no answer returns noAnswer to the behavior; the default still fails', async (t) => {
+  const behavior = await lookupBehavior(t)
+  const signal = AbortSignal.timeout(10_000)
+  const offline = readHttpTools(toolEnv(await closedPort()))
+  const [asleep] = plan('CAB-1M')
+  await assert.rejects(callConnections({ behavior, plan: [asleep], httpTools: offline, signal }), /fetch failed|ECONNREFUSED/,
+    'without the flag no answer fails as before')
+  const { responses, calls } = await callConnections({ behavior, plan: [{ ...asleep, allowNoAnswer: true }], httpTools: offline, signal })
+  assert.deepEqual(responses, { 'CAB-1M': { noAnswer: true, reason: 'refused' } })
+  assert.equal(calls, 1)
+  // A tool that answers, even with an error status, has answered: that still fails the stage.
+  const failing = readHttpTools(toolEnv(await statusServer(t, 500)))
+  await assert.rejects(callConnections({ behavior, plan: [{ ...asleep, allowNoAnswer: true }], httpTools: failing, signal }),
+    /returned status 500/)
+  await assert.rejects(callConnections({ behavior, plan: [{ ...asleep, allowNoAnswer: 'yes' }], httpTools: offline, signal }),
+    /allowNoAnswer must be true or false/)
+})
+
+test('an answer that breaks off after it started is an answer, so it still fails with allowNoAnswer', async (t) => {
+  const broken = createServer((request, response) => {
+    response.writeHead(200, { 'Content-Type': 'application/json' })
+    response.write('{"status":')
+    setTimeout(() => response.destroy(), 20)
+  })
+  await new Promise((done) => broken.listen(0, '127.0.0.1', done))
+  t.after(() => new Promise((done) => broken.close(done)))
+  const behavior = await lookupBehavior(t)
+  const httpTools = readHttpTools(toolEnv('http://127.0.0.1:' + broken.address().port + '/'))
+  await assert.rejects(callConnections({ behavior, plan: plan('CAB-1M').map((item) => ({ ...item, allowNoAnswer: true })), httpTools,
+    signal: AbortSignal.timeout(10_000) }))
+})
+
+test('a stage that is stopped while a call waits fails, even when the call allows no answer', async (t) => {
+  const hang = createServer(() => {})
+  await new Promise((done) => hang.listen(0, '127.0.0.1', done))
+  t.after(() => { hang.closeAllConnections(); return new Promise((done) => hang.close(done)) })
+  const behavior = await lookupBehavior(t)
+  const httpTools = readHttpTools(toolEnv('http://127.0.0.1:' + hang.address().port + '/'))
+  await assert.rejects(callConnections({ behavior, plan: plan('CAB-1M').map((item) => ({ ...item, allowNoAnswer: true })), httpTools,
+    signal: AbortSignal.timeout(300) }), (error) => error.name === 'TimeoutError' || error.name === 'AbortError')
+})
+
+test('noAnswerReason names timeout, refused, dns and unreachable, and nothing for an answer', () => {
+  const cause = (code) => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error(code), { code }) })
+  assert.equal(noAnswerReason(new DOMException('timed out', 'TimeoutError')), 'timeout')
+  assert.equal(noAnswerReason(cause('UND_ERR_CONNECT_TIMEOUT')), 'timeout')
+  assert.equal(noAnswerReason(cause('ETIMEDOUT')), 'timeout')
+  assert.equal(noAnswerReason(cause('ECONNREFUSED')), 'refused')
+  assert.equal(noAnswerReason(cause('ENOTFOUND')), 'dns')
+  assert.equal(noAnswerReason(cause('EAI_AGAIN')), 'dns')
+  assert.equal(noAnswerReason(cause('EHOSTUNREACH')), 'unreachable')
+  assert.equal(noAnswerReason(cause('ENETUNREACH')), 'unreachable')
+  assert.equal(noAnswerReason(cause('EHOSTDOWN')), 'unreachable')
+  assert.equal(noAnswerReason(new Error('The HTTP tool returned status 503')), null)
+  assert.equal(noAnswerReason(new Error('The HTTP tool exceeded its response limit')), null)
+  assert.equal(noAnswerReason(new SyntaxError('Unexpected token')), null)
 })
 
 async function threadSetup(t, env) {

@@ -155,9 +155,11 @@ Tests: `equals`, `notEquals`, `in`, `gt`, `gte`, `lt`, `lte`, `exists`, plus `al
 
 The container never has the network and never sees a secret. A behavior that needs an outside system runs in two phases.
 
-1. **Plan**, offline: `entry plan` writes a list of requests (`key`, `tool`, `args`).
+1. **Plan**, offline: `entry plan` writes a list of requests (`key`, `tool`, `args`, and optionally `allowNoAnswer`).
 2. The **host** checks each request. The tool must be in `connections`, the args must match the tool's schema, the network policy must allow the host, and there are at most 50 calls. Then the host makes the calls with its own token.
 3. **Run**, offline: `entry run` gets the input and the responses and writes the output.
+
+By default any call that fails stops the stage. A request with `"allowNoAnswer": true` that gets no answer at all (a timeout, a refused connection, a DNS failure, an unreachable or offline host) gets `{"noAnswer": true, "reason": "timeout" | "refused" | "dns" | "unreachable"}` as its response instead, and the run phase decides what that means. An HTTP error status is an answer, so it still stops the stage, and so does a stage that is stopped while it waits. Use it for outside systems that may be asleep, such as a laptop.
 
 `secrets` lists names only. A missing secret stops the stage before the container starts.
 

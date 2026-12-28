@@ -3,6 +3,22 @@ import Ajv from 'ajv'
 const keyPattern = /^[a-z][a-z0-9_]{0,47}$/
 const maximumResponse = 64 * 1024
 
+// System error codes for a call that never got an answer, by plain reason.
+const noAnswerCodes = {
+  timeout: ['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT'],
+  refused: ['ECONNREFUSED'],
+  dns: ['ENOTFOUND', 'EAI_AGAIN', 'EAI_NODATA', 'EAI_NONAME'],
+  unreachable: ['EHOSTUNREACH', 'ENETUNREACH', 'EHOSTDOWN', 'ENETDOWN', 'ECONNRESET', 'EPIPE', 'UND_ERR_SOCKET'],
+}
+
+/** Why a call got no answer (timeout, refused, dns, unreachable), or null when the tool answered or the error is something else. */
+export function noAnswerReason(error) {
+  if (error?.name === 'TimeoutError') return 'timeout'
+  const code = error?.cause?.code ?? error?.code
+  for (const [reason, codes] of Object.entries(noAnswerCodes)) if (codes.includes(code)) return reason
+  return null
+}
+
 export function normalizeHttpToolIds(ids = []) {
   if (!Array.isArray(ids) || ids.length > 16 || new Set(ids).size !== ids.length ||
       ids.some((id) => typeof id !== 'string' || !keyPattern.test(id))) {
@@ -49,6 +65,11 @@ export function bindHttpTools(registry, ids = []) {
           method: 'POST', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(25_000)]),
           headers: { 'Content-Type': 'application/json', ...(tool.token && { Authorization: 'Bearer ' + tool.token }) },
           body: JSON.stringify(args),
+        }).catch((error) => {
+          // No response came back at all. Mark why, so a caller that allows no answer can tell it from an answer.
+          const reason = signal?.aborted ? null : noAnswerReason(error)
+          if (reason) error.noAnswer = reason
+          throw error
         })
         if (!response.ok) {
           await response.body?.cancel()
