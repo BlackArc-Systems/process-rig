@@ -16,7 +16,8 @@ export function builtinCredentialTemplates() {
     ['builtin-gemini', 'gemini', 'Gemini', 'gemini-3.8-flash'],
   ].map(([id, type, label, defaultModel]) => ({
     id, type, label, defaultModel, models: [defaultModel], baseUrl: types[type].baseUrl, maxOutputTokens: 16_384,
-  }))
+  })).concat([{ id: 'builtin-compatible', type: 'openai', label: 'LiteLLM or other OpenAI-compatible server', models: [], custom: true,
+    maxOutputTokens: 8_192, tokenField: 'max_tokens' }])
 }
 const legacyRoles = { plumb: 'astra', rivet: 'sol', folio: 'luna' }
 const fingerprint = (profile) => createHash('sha256').update(JSON.stringify([profile.type, profile.baseUrl])).digest('hex')

@@ -1,10 +1,11 @@
 import { chat, responses } from './openai.mjs'
 import { anthropic } from './anthropic.mjs'
 import { gemini } from './gemini.mjs'
+import { claudeCode } from './claude-code.mjs'
 import { chatgptPlan, discoverChatgptPlan } from './chatgpt-plan.mjs'
 import { defaultModelIdleMinutes, idleWatch, watchedBody } from './idle.mjs'
 
-const adapters = { openai: chat, 'openai-responses': responses, 'chatgpt-plan': chatgptPlan, anthropic, gemini }
+const adapters = { openai: chat, 'openai-responses': responses, 'chatgpt-plan': chatgptPlan, 'claude-code': claudeCode, anthropic, gemini }
 
 // idleMs ends a request that sends nothing for that long. It restarts on every chunk, so it never caps total time.
 async function send({ url, headers, body, signal, provider, limit = 512 * 1024, idleMs = defaultModelIdleMinutes * 60_000 }) {
@@ -42,12 +43,15 @@ async function send({ url, headers, body, signal, provider, limit = 512 * 1024, 
 
 export async function requestModel({ profile, model }, messages, tools, signal, { idleMs } = {}) {
   if (!profile.configured) throw new Error('Set the credentials for model provider ' + profile.id)
+  await profile.authorize?.()
   const sendWithIdle = idleMs ? (options) => send({ ...options, idleMs }) : send
   return adapters[profile.type]({ profile, model, messages, tools, signal, send: sendWithIdle, idleMs })
 }
 
 export async function discoverModels(profile, signal) {
   if (!profile.configured) throw new Error('Set the credentials for model provider ' + profile.id)
+  await profile.authorize?.()
+  if (profile.type === 'claude-code') return profile.models
   if (profile.type === 'chatgpt-plan') return discoverChatgptPlan(profile, signal)
   const headers = {}
   if (profile.type === 'anthropic') {

@@ -21,7 +21,7 @@ test('managed provider credentials are pinned to allowed templates and persisted
   try {
     const config = modelConfig()
     const vault = await openProviderCredentials(data, config)
-    assert.deepEqual(vault.list().templates.map(({ id }) => id), ['builtin-openai', 'builtin-anthropic', 'builtin-gemini', 'external'])
+    assert.deepEqual(vault.list().templates.map(({ id }) => id), ['builtin-openai', 'builtin-anthropic', 'builtin-gemini', 'builtin-compatible', 'external'])
     await assert.rejects(vault.put({ id: 'external', template: 'external', apiKey: 'test-secret-1' }), { status: 409 })
     await assert.rejects(vault.put({ id: 'denied', template: 'plaintext', apiKey: 'test-secret-1' }), { status: 400 })
     await assert.rejects(vault.put({ id: 'denied', template: 'external', baseUrl: 'https://unexpected.example', apiKey: 'test-secret-1' }), { status: 400 })
@@ -100,7 +100,7 @@ test('built-in credential setup enables new model runs without changing existing
       assert.fail('Thread did not finish')
     }
     assert.equal((await read('/factory')).mode, 'demo')
-    assert.equal((await read('/provider-credentials')).templates.length, 3)
+    assert.equal((await read('/provider-credentials')).templates.length, 4)
     const demo = await (await write('/threads', { title: 'Example', prompt: 'Demo request', blueprintId: 'rivet' })).json()
     await complete(demo.id)
 

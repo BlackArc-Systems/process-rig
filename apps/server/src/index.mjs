@@ -1,6 +1,7 @@
 import { isLifecycleOnly } from '../../../packages/automation/src/lifecycle.mjs'
 import { loadMcpTools, normalizeMcpBindings } from '../../../packages/mcp-tools/src/index.mjs'
 import { openProviderCredentials, ProviderCredentialError } from './services/provider-credentials.mjs'
+import { openModelAccounts } from './services/model-accounts.mjs'
 import { openSecrets } from './services/secrets.mjs'
 import { createSecrets } from '../../../packages/secrets/src/index.mjs'
 import { openIntegrationSettings } from './services/integration-settings.mjs'
@@ -195,10 +196,12 @@ export async function startServer(config = readConfig()) {
   let credentials
   let integrations
   let secrets
+  let accounts
   try {
     secrets = await openSecrets(config.dataDir, config.secrets ??= createSecrets())
     factories = await openFactories(config.dataDir, config.factoryDir, join(root, 'factories/minimal'), config.sharedSources, config.codingTemplateDir)
-    credentials = await openProviderCredentials(config.dataDir, config.model, (model) => { config.model = model })
+    accounts = await openModelAccounts({ dataDir: config.dataDir, claudePath: config.claudePath, onChanged: () => credentials.refresh() })
+    credentials = await openProviderCredentials(config.dataDir, config.model, (model) => { config.model = model }, accounts.profiles)
     integrations = await openIntegrationSettings(config)
   }
   catch (error) { store.close(); throw error }
@@ -399,6 +402,17 @@ export async function startServer(config = readConfig()) {
         return json(response, 200, await credentials.put({ id: credentialPath[1], apiKey: body.apiKey }))
       }
       if (method === 'DELETE') return json(response, 200, await credentials.remove(credentialPath[1]))
+    }
+    if (pathname === apiPrefix + '/model-accounts' && method === 'GET') return json(response, 200, await accounts.status())
+    const accountPath = /^\/api\/v1\/model-accounts\/(claude|chatgpt)$/.exec(pathname)
+    if (accountPath) {
+      const chatgpt = accountPath[1] === 'chatgpt'
+      if (method === 'DELETE') return json(response, 200, await accounts.disconnect(accountPath[1]))
+      if (method === 'POST') {
+        await readBody(request)
+        return json(response, 200, chatgpt ? await accounts.startChatgpt() : await accounts.connectClaude())
+      }
+      if (chatgpt && method === 'PUT') return json(response, 200, await accounts.finishChatgpt((await readBody(request)).callbackUrl))
     }
     if (pathname === apiPrefix + '/providers' && method === 'GET') return json(response, 200, publicProviders(config.model))
     const discovery = /^\/api\/v1\/providers\/([a-z][a-z0-9-]{0,39})\/discover$/.exec(pathname)
@@ -638,6 +652,7 @@ export async function startServer(config = readConfig()) {
   function close() {
     closing ??= (async () => {
       clearInterval(heartbeat)
+      accounts.close()
       const stoppingScheduler = scheduler.close()
       threads.changes.off('change', broadcast)
       const stopped = new Promise((done) => server.close(done))

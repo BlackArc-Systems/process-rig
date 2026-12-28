@@ -65,6 +65,7 @@ export function readConfig(env = process.env) {
     composio: env.BSF_COMPOSIO_API_KEY ? { apiKey: env.BSF_COMPOSIO_API_KEY } : null,
     githubDefaults,
     github: githubDefaults.token && githubDefaults.destinations.size ? githubDefaults : null,
+    claudePath: env.BSF_CLAUDE_PATH || undefined,
     host, port, token, projects, concurrency,
     workerTimeoutMinutes: readWorkerTimeout(env), modelIdleTimeoutMs: readModelIdleTimeout(env),
     secureCookie: env.BSF_SECURE_COOKIE === 'true',
