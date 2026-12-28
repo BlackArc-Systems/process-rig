@@ -43,7 +43,7 @@ A **worker** is a named AI role on your team. Its model generates the work, its 
 
 You can use one worker for every stage, or add specialists of your own. A blueprint needs one foreman to coordinate routing.
 
-A **behavior** is one job in code: a lookup, a calculation, a check. It runs in the locked runner with typed input and output and no model, and its result routes the next step in code. A **skill stack** is a set of skills a worker loads in a fixed order (task, clean, voice, register, brand, format), checked by digest. See [Behaviors](docs/behaviors.md) and [Skill stacks](docs/skill-stacks.md).
+A **behavior** is one job in code: a lookup, a calculation, a check. It runs in the locked runner with typed input and output and no model, and its result routes the next step in code. A **skill stack** is a set of skills a worker loads in a fixed order (task, clean, voice, register, brand, format), checked by digest. A **persistent workspace** is a folder that outlives one run, such as a state file or a set of notes. A run edits a copy, and ProcessRig checks the changes before it writes them back. See [Behaviors](docs/behaviors.md), [Skill stacks](docs/skill-stacks.md), and [Persistent workspaces](docs/workspaces.md).
 
 ## Quick start
 
@@ -147,7 +147,7 @@ A **factory** is the setup for a team. A **thread** is one work order that moves
 
 Stages run one after another or in parallel branches, each in its own copy of the workspace. A thread can be canceled while it is queued, running, or waiting.
 
-When a worker needs information or a file, reply in the same thread to resume it. After a stage failure, inspect the failed attempt’s patch and retry from the stage checkpoint. [Worker input and stage recovery](docs/operations.md#respond-to-a-worker-or-retry-a-stage)
+When a worker needs information or a file, reply in the same thread to resume it. You can also name a worker that answers other workers' questions, so an unattended run keeps going. Approvals still come to you. After a stage failure, inspect the failed attempt’s patch and retry from the stage checkpoint. [Worker input and stage recovery](docs/operations.md#respond-to-a-worker-or-retry-a-stage)
 
 ### Repository layout
 
@@ -156,7 +156,7 @@ processrig/
 ├── apps/
 │   ├── server/          HTTP API, SSE events, thread pump, automations, static web
 │   ├── web/             React + Vite workspace and Factory Studio
-│   └── cli/             `validate` for factories in CI
+│   └── cli/             `validate` for CI, `behavior` and `workspace` commands
 ├── packages/
 │   ├── engine/          Blueprint state machine, routing, OpenSpec stages
 │   ├── harness-api/     Worker loop: model rounds, file tools, verify, delegation
@@ -165,14 +165,20 @@ processrig/
 │   ├── model-providers/ OpenAI, Anthropic, Gemini, ChatGPT plan, compatible endpoints
 │   ├── mcp-tools/       MCP over Streamable HTTP, writes only when allowed
 │   ├── http-tools/      Approved HTTP tool definitions
-│   ├── composio/        Read-only GitHub, Jira, Linear, Slack lookups
-│   ├── sandbox/         Docker verification, local or remote runner
+│   ├── composio/        App lookups, plus approved writes for Gmail, Calendar, Sheets, Twilio
+│   ├── behaviors/       Jobs in code: manifests, sources, host calls
+│   ├── run-data/        Versioned stage data
+│   ├── workspaces/      Persistent workspaces: pins, state changes, write-back
+│   ├── secrets/         Shared secrets that tools read by name
+│   ├── sandbox/         Docker verification (local or remote) and behavior runs
 │   ├── github-delivery/ Branch push and draft pull requests
 │   ├── automation/      Schedules and lifecycle hooks
 │   ├── event-sources/   JSON feed and Jira JQL intake
 │   ├── evaluation/      Scorers, model judges, benchmarks
 │   └── run-store/       SQLite persistence for threads and events
+├── behaviors/           Behaviors that any factory can use
 ├── factories/minimal/   The bundled coding factory (Plumb, Rivet, Folio)
+├── factories/examples/  Quoting, service intake, and workspace examples
 └── docs/                Operations, deployment, enterprise, OFS guides
 ```
 
@@ -321,6 +327,7 @@ Validate the checkout in CI with `npm ci`, `npm run validate`, `npm test`, and `
 | [Enterprise evaluation](docs/enterprise.md) | Access, data flow, permissions, backups |
 | [Open Factory Spec guide](docs/open-factory-spec.md) | How ProcessRig reads and extends OFS |
 | [Behaviors](docs/behaviors.md) | Jobs in code, stage data, routing on data, write effects |
+| [Persistent workspaces](docs/workspaces.md) | Folders a run reads, edits, and writes back |
 | [Skill stacks](docs/skill-stacks.md) | Ordered skill layers for a worker |
 | [OFS compatibility ledger](docs/ofs-compatibility-ledger.md) | Supported and extended spec features |
 | [Release notes](docs/release-notes.md) | What changed in each release |

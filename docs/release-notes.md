@@ -4,7 +4,7 @@ What changed in each release, newest first.
 
 | Release | Headline |
 | --- | --- |
-| [Unreleased](#unreleased) | Behaviors (jobs in code), stage data, routing in code, data scorers, skill stacks, shared secrets, Claude and ChatGPT accounts, web research, no stage time limit by default |
+| [0.6.0](#060) | Behaviors (jobs in code), persistent workspaces, skill stacks, shared secrets, Claude and ChatGPT accounts, web research, workers that answer workers, no stage time limit by default |
 | [0.5.0](#050) | Read and write access for Composio tools, approvals checked in code, worker automation levels |
 | [0.4.0](#040) | Factory operations views, revision history and restore, blueprint navigation, rewritten guides |
 | [0.3.0](#030) | Ticket and email intake, Factory Studio updates, business workflow templates, shared components |
@@ -14,7 +14,7 @@ What changed in each release, newest first.
 > [!TIP]
 > Updating an existing install? Follow [Upgrade an existing checkout](#upgrade-an-existing-checkout).
 
-## Unreleased
+## 0.6.0
 
 ### Highlights
 
@@ -24,8 +24,9 @@ What changed in each release, newest first.
 - **Data scorers.** `x-blackarc.method: data` scores a run on a data test, at zero tokens.
 - **run.git.** A behavior stage can read the workspace's changed paths and HEAD as `run.git`.
 - **Write effects.** A behavior that writes to an outside system needs an unconditional human gate before it, and a retry never sends a write twice.
+- **Persistent workspaces.** A run can read a pinned copy of a folder that lives outside it, edit the copy, and write the changes back at a set point. A change that conflicts with the live folder writes nothing. [Persistent workspaces](workspaces.md)
 - **Skill stacks.** A worker can load an exported skill stack in a fixed order, checked by digest. [Skill stacks](skill-stacks.md)
-- **Studio.** Code badges on behavior stages, behavior rows with input and output in the trace.
+- **Studio.** Code badges on behavior stages, behavior rows with input and output in the trace, workspace badges, and a write-back table.
 - **No stage time limit by default.** A worker stage used to stop after 5 minutes. Now it runs until it finishes or you cancel it. To set a limit, use `x-blackarc.timeoutMinutes` on the stage or the worker, or `BSF_WORKER_TIMEOUT_MINUTES` on the host. The most specific one wins, and `0` means no limit. Studio shows the limit in the stage details.
 - **No fixed cap on a worker's work.** A stage used to fail after 25 model calls, at 512 KB of conversation, or when one turn asked for more than 12 tools, and its final answer was cut at 32,000 characters. These caps are gone, so a worker can read a large codebase. A stage ends when the worker finishes, when you cancel it, at a time limit you set, or when the conversation is longer than the model's context window. Long streamed answers from Claude and ChatGPT accounts are no longer cut off. One update of a state file can hold any number of changes, not 50.
 - **Model idle timeout.** One model request that sends no data for 10 minutes now fails (`BSF_MODEL_IDLE_TIMEOUT_MINUTES`). The timer restarts on every chunk, so a long streaming answer is never cut. ChatGPT plan answers no longer stop at 2 minutes.
@@ -33,15 +34,25 @@ What changed in each release, newest first.
 - **Your accounts and model servers.** Connect your own Claude or ChatGPT account, or add a LiteLLM or other compatible server by address. [Accounts](operations.md#connect-your-claude-or-chatgpt-account)
 - **Workers answer workers.** Name a worker that answers other workers' questions, so an unattended run does not stop. Off by default. Doubtful answers and approvals still come to you. [Let a worker answer questions](operations.md#let-a-worker-answer-questions)
 - **Web research.** Workers on any model can search the web and read pages through a connected provider. Off by default. [Web research](operations.md#give-workers-web-research)
+- **Thinking switch.** A Chat Completions profile can turn model thinking on or off with `thinking`. [Profile fields](operations.md#profile-fields)
+- **Calls with no answer.** A behavior can mark a planned HTTP call with `allowNoAnswer`, so a timeout or an unreachable host returns a result and the stage continues. [Behaviors](behaviors.md)
 - **Quoting example.** `factories/examples/quoting-blocks` uses two model stages instead of four. In a 15-run bench, tokens fell 80% with zero math errors. [Benchmark](benchmarks/quoting-blocks.md)
+
+### Fixes
+
+- A stored factory that no longer loads does not stop the server. Studio marks it **Unavailable**, and you can repair it there. [Import a factory](operations.md#import-a-factory)
+- A factory import keeps the factory's own `behaviors/` and `schemas/` folders.
+- Behaviors load from a folder that is reached through a symlink, such as the macOS temp folder.
 
 ### Upgrade notes
 
 - Nothing changes for a factory that does not use the new keys, except that worker stages no longer stop at 5 minutes. To keep a cap, set `BSF_WORKER_TIMEOUT_MINUTES=5`.
 - A worker that never finishes is no longer stopped after 25 model calls. To bound unattended runs, set `BSF_WORKER_TIMEOUT_MINUTES` or `x-blackarc.timeoutMinutes`.
 - A missing `tokenEnv` or webhook secret no longer stops the server at startup. The call that needs it fails and names the secret.
+- To use persistent workspaces, bind each workspace ID to a host folder in `BSF_WORKSPACES`. [Bind it on the host](workspaces.md#bind-it-on-the-host)
 - To run behaviors for real, build the runner image and add it to `BSF_BEHAVIOR_RUNNERS` and `BSF_RUNNER_IMAGES`. [Run a behavior on the host](behaviors.md#run-a-behavior-on-the-host)
 - To use shared behaviors, register the Git source in `BSF_OFS_SHARED_SOURCES`.
+- Then follow [Upgrade an existing checkout](#upgrade-an-existing-checkout).
 
 ## 0.5.0
 
