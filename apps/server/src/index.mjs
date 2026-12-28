@@ -646,7 +646,7 @@ export async function startServer(config = readConfig()) {
     throw error
   }
   scheduler.tick()
-  return { server, close }
+  return { server, close, store }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

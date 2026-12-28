@@ -1,8 +1,15 @@
 // Persistent workspaces: a host folder a factory reads across runs and writes back to.
 // The host binds a name to a folder (BSF_WORKSPACES); a factory names the workspace, never a path.
 // Each run gets its own copy (base and work); only the host's write-back touches the real folder.
+import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { constants } from 'node:fs'
+import { copyFile, lstat, mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
+import { promisify } from 'node:util'
+
+const execute = promisify(execFile)
 
 export const workspaceId = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/
 export const modes = ['read', 'gate', 'auto']
@@ -95,4 +102,73 @@ export function readWorkspaces(env = {}, projects = {}, dataDir = resolve(env.BS
       providers: providers && [...providers], content, merge })
   }
   return bindings
+}
+
+export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
+
+// The version of a set of files: SHA-256 of the sorted lines "<path>\0<file sha256>\n".
+export function treeVersion(files) {
+  const lines = files.map(({ path, sha256: hash, bytes }) => path + '\0' + (hash ?? 'size:' + bytes) + '\n').sort()
+  return 'sha256:' + sha256(lines.join(''))
+}
+
+// Walk a folder: regular files only, no links, no .git. Paths are relative with forward slashes.
+export async function walkFolder(root, prefix = '', found = []) {
+  const entries = await readdir(prefix ? join(root, prefix) : root, { withFileTypes: true }).catch((error) => {
+    if (error.code === 'ENOENT' && !prefix) return []
+    throw error
+  })
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (/^\.git$/i.test(entry.name)) continue
+    const path = prefix ? prefix + '/' + entry.name : entry.name
+    if (entry.isDirectory()) await walkFolder(root, path, found)
+    else if (entry.isFile()) found.push(path)
+  }
+  return found
+}
+
+// The files of a bound folder that match its include list, with digests (or sizes only for content: false).
+export async function scanBinding(binding, limits = {}) {
+  const maxFiles = limits.files ?? fileLimit
+  const maxBytes = limits.bytes ?? byteLimit
+  const files = []
+  let total = 0
+  for (const path of await walkFolder(binding.path)) {
+    if (!includes(binding, path)) continue
+    const info = await lstat(join(binding.path, path))
+    if (!info.isFile()) continue
+    total += info.size
+    if (files.length + 1 > maxFiles) throw new Error('Workspace ' + binding.id + ' has more than ' + maxFiles + ' matching files')
+    if (binding.content && total > maxBytes) throw new Error('Workspace ' + binding.id + ' is over its ' + Math.round(maxBytes / 1048576) + ' MiB limit')
+    files.push(binding.content ? { path, sha256: sha256(await readFile(join(binding.path, path))), bytes: info.size } : { path, bytes: info.size })
+  }
+  return files
+}
+
+async function gitState(folder, paths) {
+  try {
+    const run = (args) => execute('git', ['-C', folder, ...args], { timeout: 10_000, env: { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1' } })
+    if ((await run(['rev-parse', '--is-inside-work-tree'])).stdout.trim() !== 'true') return {}
+    const commit = (await run(['rev-parse', 'HEAD'])).stdout.trim()
+    const dirty = paths.length ? Boolean((await run(['status', '--porcelain', '--', ...paths])).stdout.trim()) : false
+    return { commit, dirty }
+  } catch { return {} }
+}
+
+// Copy the matching files into <root>/base and <root>/work. base never changes; work is the run's copy.
+export async function pinWorkspace({ binding, root, pin = 1, stage = null, limits }) {
+  const files = await scanBinding(binding, limits)
+  await rm(root, { recursive: true, force: true })
+  await mkdir(join(root, 'base'), { recursive: true, mode: 0o700 })
+  await mkdir(join(root, 'work'), { recursive: true, mode: 0o700 })
+  if (binding.content) {
+    for (const { path } of files) {
+      for (const copy of ['base', 'work']) {
+        await mkdir(dirname(join(root, copy, path)), { recursive: true, mode: 0o700 })
+        await copyFile(join(binding.path, path), join(root, copy, path), constants.COPYFILE_FICLONE)
+      }
+    }
+  }
+  return { id: binding.id, pin, version: treeVersion(files), ...await gitState(binding.path, files.map(({ path }) => path)),
+    files, pinnedAt: new Date().toISOString(), stage }
 }
