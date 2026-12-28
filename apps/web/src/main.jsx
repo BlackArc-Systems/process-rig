@@ -405,6 +405,32 @@ function SettingsPage({ view, refresh }) {
   </>;
 }
 
+// The frozen diff a write-back gate approves: per-key rows for state files, a text diff for plain files.
+// Values come from the run folder on demand; the thread document holds keys only.
+function WritebackChanges({ path, id }) {
+  const [changeset, setChangeset] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    request(path + "/workspaces/" + id + "/changeset").then((data) => { if (!controller.signal.aborted) setChangeset(data); })
+      .catch((failure) => { if (!controller.signal.aborted) setError(failure.message); });
+    return () => controller.abort();
+  }, [path, id]);
+  if (error) return <p className="error" role="alert">{error}</p>;
+  if (!changeset) return <p role="status">Loading changes…</p>;
+  const shown = (value) => value === undefined ? "(none)" : JSON.stringify(value);
+  return <div className="writeback-changes">
+    <h3>Workspace {id} <small>{changeset.files.length} files · base {changeset.baseVersion.slice(0, 19)}</small></h3>
+    {!changeset.files.length && <p>No changes to write back.</p>}
+    {changeset.files.map((file) => <div key={file.path}>
+      <strong>{file.path}</strong>
+      {file.kind === "state" ? <table><thead><tr><th>Key</th><th>Before</th><th>After</th></tr></thead><tbody>
+        {file.keys.map((key) => <tr key={key.path}><td><code>{key.path}</code></td><td>{shown(key.before)}</td><td>{shown(key.after)}</td></tr>)}
+      </tbody></table> : <pre className="diff">{file.diff}</pre>}
+    </div>)}
+  </div>;
+}
+
 function Artifact({ endpoint, patch }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
@@ -689,12 +715,20 @@ function ThreadDetail({ thread, factory, busy, act, open }) {
               </a>)}
             </div>)}
           </details>}
+          {thread.workspacePins?.length > 0 && <details className="workspace-pins"><summary>Workspaces</summary>
+            {thread.workspacePins.map((pin) => <p key={pin.id + pin.pin}>
+              <strong>{pin.id}</strong> pin {pin.pin} · {pin.files.length} files · <code>{pin.version.slice(0, 19)}</code>
+              {thread.writebackResults?.[pin.id] && <span className={"badge " + thread.writebackResults[pin.id].status}> {thread.writebackResults[pin.id].status}</span>}
+            </p>)}
+          </details>}
           {thread.gate && <section className="gate-box" ref={gate} tabIndex={-1} aria-label="Approval required">
             <span className="eyebrow"><Diamond size={14}/> APPROVAL REQUIRED</span><h2>{thread.gate.prompt}</h2>
             <div className="ar-draft-action">
               <button className="secondary" onClick={() => open("review", review?.id)}><Files size={16}/> Review draft</button>
               {review && <small className="ar-revision-label">Latest revision · v{review.revision}</small>}
             </div>
+            {Object.entries(thread.pendingWriteback ?? {}).filter(([, pending]) => pending.stageId === thread.stageId)
+              .map(([id]) => <WritebackChanges key={id} path={path} id={id}/>)}
             <label><span className="sr-only">Approval note</span><textarea placeholder={stage?.rejectTo ? "Explain what needs to change before returning this work" : "Add a decision note (optional)"} value={note} onChange={(event) => setNote(event.target.value)} maxLength={4000} rows={2}/></label>
             {review?.canRequestChanges && <small>Add a note describing what the worker should revise.</small>}
             <div className="gate-actions">

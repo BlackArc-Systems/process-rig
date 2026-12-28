@@ -224,6 +224,7 @@ Store tokens and model keys in the process environment, a local `.env` file, or 
 | `BSF_DATA_DIR` | Directory for SQLite data and thread workspaces | `.blackarc` |
 | `BSF_FACTORY_DIR` | Directory containing `factory.yaml` and the worker definitions | `factories/minimal` |
 | `BSF_PROJECTS` | JSON object mapping project IDs to local Git repository paths | `{}` |
+| `BSF_WORKSPACES` | JSON object mapping persistent workspace IDs to a folder, include globs, a write ceiling and history. See [Persistent workspaces](workspaces.md) | `{}` |
 | `BSF_CONCURRENCY` | Maximum concurrent worker stages, from 1 to 16 | `2` |
 | `BSF_PARALLELISM` | Maximum concurrent branches within a parallel scope, from 1 to 8 | `3` |
 | `BSF_WORKER_TIMEOUT_MINUTES` | Default time limit for a worker stage, in whole minutes up to 10080. `0` or unset means no limit. A worker's or stage's `x-blackarc.timeoutMinutes` overrides it | Unset (no limit) |

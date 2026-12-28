@@ -6,7 +6,7 @@ import { networkAllows, runtimeDenial } from '../../../../packages/factory-polic
 import { repositoryPlan } from '../../../../packages/factory-policy/src/repositories.mjs'
 import { loadHookPolicies } from '../../../../packages/factory-policy/src/hooks.mjs'
 import { deliverPullRequest } from '../../../../packages/github-delivery/src/index.mjs'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
@@ -21,6 +21,7 @@ import { checkpointWorkspace, exists, restoreWorkspace } from './stage-workspace
 import { createRunData } from '../../../../packages/run-data/src/index.mjs'
 import { executeBehaviorStage, readDataValue } from './behavior-stage.mjs'
 import { callConnections } from '../../../../packages/behaviors/src/connections.mjs'
+import { checkWorkspaceBindings, createWorkspaceRuntime, stageIsPrivate } from './workspace-runtime.mjs'
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -110,6 +111,7 @@ export function createThreads(config, factories, store) {
   const changes = new EventEmitter()
   changes.setMaxListeners(0)
   const runData = createRunData(store)
+  const workspaces = createWorkspaceRuntime({ config, runData })
   const active = new Map()
   const tasks = new Set()
   let stopping = false
@@ -264,8 +266,16 @@ export function createThreads(config, factories, store) {
     return thread
   }
 
-  function get(id) {
-    return { ...publicThread(find(id), true), events: store.events(id), data: runData.list(id) }
+  // A record from a stage on a private workspace shows its keys, size and digest unless the operator asks for values.
+  function shownData(record, reveal) {
+    if (!record.private || reveal) return record
+    const text = JSON.stringify(record.value)
+    const keys = record.value && typeof record.value === 'object' && !Array.isArray(record.value) ? Object.keys(record.value) : []
+    return { ...record, value: undefined, files: undefined, hidden: { keys, bytes: Buffer.byteLength(text), sha256: createHash('sha256').update(text).digest('hex') } }
+  }
+
+  function get(id, { reveal = false } = {}) {
+    return { ...publicThread(find(id), true), events: store.events(id), data: runData.list(id).map((record) => shownData(record, reveal)) }
   }
 
   function patchPath(id) {
@@ -320,6 +330,60 @@ export function createThreads(config, factories, store) {
     return { changed: patch.length > 0, files: patch.length ? await listDeliverables(repo, signal) : [], delivery: eligible ? { status: thread.definition.githubDelivery === 'automatic' ? 'queued' : 'available', ...destination } : undefined }
   }
 
+  function pinned(thread, pin) {
+    return save(thread, 'workspace.pinned', 'Workspace ' + pin.id + ' pinned (' + pin.files.length + ' files)',
+      { id: pin.id, pin: pin.pin, version: pin.version, files: pin.files.length, bytes: pin.files.reduce((sum, file) => sum + file.bytes, 0) })
+  }
+
+  function recordWriteback(thread, id, result) {
+    const closedWorkspaces = ['applied', 'nothing'].includes(result.status) ? [...new Set([...(thread.closedWorkspaces ?? []), id])] : thread.closedWorkspaces
+    const pendingWriteback = Object.fromEntries(Object.entries(thread.pendingWriteback ?? {}).filter(([key]) => key !== id))
+    const next = { ...thread, writebackResults: { ...(thread.writebackResults ?? {}), [id]: result }, closedWorkspaces, pendingWriteback }
+    return save(next, 'workspace.writeback', 'Workspace ' + id + ' write-back: ' + result.status,
+      { id, status: result.status, changeset: result.changeset, files: result.files, keys: result.keys, merged: result.merged,
+        conflicts: result.conflicts?.map(({ path, key }) => ({ path, key })) })
+  }
+
+  async function applyWriteback(thread, id, options) {
+    const result = await workspaces.apply(thread, id, { ...options, factoryId: thread.factoryId ?? 'default',
+      audit: (type, message, data) => store.recordAudit(thread.factoryId ?? 'default', type, message, data) })
+    return recordWriteback(thread, id, result)
+  }
+
+  // A write-back stage finished: freeze each diff. Auto workspaces apply now; gate workspaces wait for the gate.
+  async function afterWriteBackStage(thread, stage) {
+    const frozen = await workspaces.freeze(thread, stage)
+    for (const entry of stage.writeBack) {
+      const workspace = thread.definition.workspaces.find(({ id }) => id === entry.id)
+      if (workspace.write === 'gate') {
+        thread = { ...thread, pendingWriteback: { ...(thread.pendingWriteback ?? {}), [entry.id]: { stageId: stage.id, changeset: frozen[entry.id] } } }
+        continue
+      }
+      const read = (reference) => { try { return readDataValue(runData, thread, reference) } catch { return undefined } }
+      if (!workspaces.allows(entry, read)) {
+        thread = recordWriteback(thread, entry.id, { status: 'skipped', changeset: frozen[entry.id].id, files: 0, keys: 0, conflicts: [] })
+        continue
+      }
+      thread = await applyWriteback(thread, entry.id, { stage: stage.id })
+    }
+    return thread
+  }
+
+  // The run completed: auto workspaces that write back at the end.
+  async function writebackAtEnd(thread) {
+    if (thread.mode !== 'model') return thread
+    for (const workspace of thread.definition.workspaces ?? []) {
+      if (workspace.write !== 'auto' || workspace.writeBack.at !== 'end' || thread.writebackResults?.[workspace.id]) continue
+      await workspaces.freeze(thread, { id: 'end', writeBack: [{ id: workspace.id }] })
+      thread = await applyWriteback(thread, workspace.id, { stage: 'end' })
+      if (thread.writebackResults[workspace.id].status === 'conflict') {
+        thread = save(thread, 'workspace.writeback_warning', 'Workspace ' + workspace.id + ' changed in the same place; nothing was written',
+          { id: workspace.id })
+      }
+    }
+    return thread
+  }
+
   async function execute(thread, controller) {
     const { signal } = controller
     const modelConfig = thread.mode === 'model' ? config.model : null
@@ -341,7 +405,17 @@ export function createThreads(config, factories, store) {
         signal.throwIfAborted()
         thread = save({ ...thread, reviewToApply: null }, 'review.applied', 'Approved artifact revision applied')
       }
+      if (thread.writebackToApply) {
+        const { stageId, gateId } = thread.writebackToApply
+        for (const [id, pending] of Object.entries(thread.pendingWriteback ?? {})) {
+          if (pending.stageId !== stageId) continue
+          thread = await applyWriteback(thread, id, { stage: stageId, gateId, approval: { changeset: pending.changeset.id } })
+        }
+        signal.throwIfAborted()
+        thread = save({ ...thread, writebackToApply: null }, 'workspace.writeback_done', 'Approved write-back finished', { stageId })
+      }
       if (thread.finalizing) {
+        thread = await writebackAtEnd(thread)
         const artifact = await completePatch(thread, workspacePath(config.dataDir, thread.id), signal)
         signal.throwIfAborted()
         save({ ...thread, artifact, finalizing: false, status: 'completed' }, 'thread.completed', 'Workflow completed')
@@ -385,6 +459,11 @@ export function createThreads(config, factories, store) {
               : 'Unable to clone or initialize the Git workspace. Verify the configured repository and Git installation.')
           }
           thread = { ...thread, workspaceReady: true }
+          if (thread.definition.workspaces?.length) {
+            const pinnedThread = await workspaces.pinAll(thread, () => {})
+            thread = pinnedThread
+            for (const pin of pinnedThread.workspacePins) thread = pinned(thread, pin)
+          }
         } else {
           repo = workspacePath(config.dataDir, thread.id)
         }
@@ -474,9 +553,16 @@ export function createThreads(config, factories, store) {
       async function runStage(stage, repo, history, stageSignal, preparingSpec = false) {
         const worker = thread.definition.workers.find(({ id }) => id === stage.worker)
         save(thread, 'stage.entered', stage.name + ' starting', { stageId: stage.id, worker: worker.id })
+        if (stage.repin?.length && thread.mode === 'model') {
+          const repinned = await workspaces.repin(thread, stage, () => {})
+          const fresh = repinned.workspacePins.slice((thread.workspacePins ?? []).length)
+          thread = repinned
+          for (const pin of fresh) thread = pinned(thread, pin)
+        }
         if (stage.kind === 'behavior') {
           return executeBehaviorStage({ stage, thread: { ...thread, state: { ...thread.state, history } }, repo, signal: stageSignal,
             config, data: runData, hooks: await hooksFor(worker, stageSignal),
+            workspaces: thread.definition.workspaces?.length ? workspaces : null, isPrivate: stageIsPrivate(thread, stage, config),
             connect: (behavior, plan, callSignal, { sent, onResponse } = {}) => callConnections({ behavior, plan, httpTools: config.httpTools,
               network: [thread.definition.governance?.networkPolicy, worker.networkPolicy], signal: callSignal, sent, onResponse }),
             trace: (type, message, data) => { if (!stageSignal.aborted) save(thread, type, message, data) } })
@@ -544,6 +630,7 @@ export function createThreads(config, factories, store) {
               }
             },
             ...(chain.length === 1 && typedStage(stage)),
+            stageTools: chain.length === 1 && thread.mode === 'model' ? workspaces.tools(thread, stage) : [],
             runnerImage: config.runnerImage, remoteRunner: config.remoteRunner, mcpConfig: config.mcp,
             composioConfig: config.composio, httpToolConfig: config.httpTools,
             onTrace: (type, data) => trace(type, data, stage.id, current.id),
@@ -588,6 +675,7 @@ export function createThreads(config, factories, store) {
         if (ready.status === 'completed' && blueprint.specDriven && !specApproved(thread, blueprint)) {
           throw new Error('The workflow reached the end before its specification was approved')
         }
+        if (ready.status === 'completed') thread = await writebackAtEnd(thread)
         const next = await withArtifactReview(fromState(thread, ready), repo, signal)
         if (next.status === 'completed' && repo) next.artifact = await completePatch(next, repo, signal)
         signal.throwIfAborted()
@@ -601,7 +689,19 @@ export function createThreads(config, factories, store) {
       const output = await runStage(stage, repo, thread.state.history, signal, preparingSpec)
       signal.throwIfAborted()
       if (preparingSpec) thread = { ...thread, specDocuments: repo ? await readSpec(repo, thread.id) : demoSpec(thread) }
-      const state = applyWorkerResult(thread.definition, thread.blueprintId, thread.state, { output })
+      if (stage.writeBack?.length && thread.mode === 'model') thread = await afterWriteBackStage(thread, stage)
+      signal.throwIfAborted()
+      let state = applyWorkerResult(thread.definition, thread.blueprintId, thread.state, { output })
+      // An empty diff needs no approval: code made that fact, so only then is the write-back gate skipped.
+      const gated = Object.entries(thread.pendingWriteback ?? {}).filter(([, pending]) => pending.stageId === stage.id)
+      if (state.status === 'waiting' && state.stageId === stage.id && gated.length && gated.every(([, pending]) => !pending.changeset.files.length)) {
+        for (const [id, pending] of gated) {
+          thread = await applyWriteback(thread, id, { stage: stage.id, gateId: state.gate.id, approval: { changeset: pending.changeset.id } })
+        }
+        const gateId = state.gate.id
+        state = applyGateDecision(thread.definition, thread.blueprintId, state, { approved: true, response: 'No changes to write back.' })
+        thread = save(thread, 'gate.skipped', 'Nothing to write back; the gate was skipped', { stageId: stage.id, gateId })
+      }
       save(fromState({ ...thread, stageAttempt: null, stageInputs: [] }, state), 'stage.completed', `${stage.name} completed`,
         { stageId: stage.id, worker: worker.id })
       await discardCheckpoint(thread, thread.stageAttempt)
@@ -744,6 +844,8 @@ export function createThreads(config, factories, store) {
         }
       }
     }
+    try { checkWorkspaceBindings(definition, blueprint, config, modelSelection) }
+    catch (error) { throw new HttpError(422, error.message) }
     const id = `thr_${randomUUID()}`
     const thread = fromState({
       id, title, prompt, blueprintId, projectId: repositories.primary, repositoryCheckouts: repositories.checkouts,
@@ -781,9 +883,19 @@ export function createThreads(config, factories, store) {
     const nextState = applyGateDecision(thread.definition, thread.blueprintId, thread.state, {
       approved, response: note, ...(review && { reviewId: review.id, revision }),
     })
+    // A gate on a write-back stage: approval applies the frozen diff in the queue; rejection drops it.
+    const pendingHere = Object.entries(thread.pendingWriteback ?? {}).filter(([, pending]) => pending.stageId === thread.stageId)
+    const leavesStage = !(nextState.status === 'waiting' && nextState.stageId === thread.stageId)
     const next = fromState({ ...thread,
       ...(approved && thread.mode === 'model' && revision > 1 && { reviewToApply: review.id }),
+      ...(approved && pendingHere.length && leavesStage && { writebackToApply: { stageId: thread.stageId, gateId } }),
+      ...(!approved && pendingHere.length && {
+        pendingWriteback: Object.fromEntries(Object.entries(thread.pendingWriteback).filter(([, pending]) => pending.stageId !== thread.stageId)),
+        writebackResults: { ...(thread.writebackResults ?? {}), ...Object.fromEntries(pendingHere.map(([id, pending]) =>
+          [id, { status: 'rejected', changeset: pending.changeset.id, files: 0, keys: 0, conflicts: [] }])) },
+      }),
     }, nextState)
+    if (next.writebackToApply && next.status === 'waiting') next.status = 'queued'
     // A final-stage gate can complete without another worker. Export its patch in the queue.
     if (next.status === 'completed' && thread.mode === 'model') {
       next.status = 'queued'
@@ -955,8 +1067,16 @@ export function createThreads(config, factories, store) {
     catch { throw new HttpError(404, 'Deliverable is unavailable') }
   }
 
+  async function workspaceChangeset(id, workspaceId) {
+    const thread = find(id)
+    if (!thread.definition.workspaces?.some((item) => item.id === workspaceId)) throw new HttpError(404, 'This run has no such workspace')
+    try { return await workspaces.changeset(thread, workspaceId) }
+    catch { throw new HttpError(404, 'This workspace has no changeset yet') }
+  }
+
   requestPump()
   return {
+    workspaceChangeset,
     changes, create, createBenchmark, gate, cancel, get, message, patch, spec, retryDelivery, deliverable,
     respondToInput, retryStage, failedPatch,
     getReview, editReview, requestReviewChanges,

@@ -1,0 +1,28 @@
+id: show
+version: 1.0.0
+description: Say the changes are ready.
+guidance:
+  when: Use when a test needs a deterministic behavior.
+runner: behaviors-python
+entry:
+  - python3
+  - run.py
+timeoutSeconds: 30
+workspace: none
+inputs:
+  type: object
+  additionalProperties: false
+  properties: {}
+outputs:
+  type: object
+  required:
+    - status
+  properties:
+    status:
+      enum:
+        - ok
+    summary:
+      type: string
+connections: []
+secrets: []
+effects: none

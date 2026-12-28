@@ -146,6 +146,13 @@ function factorySummary(definition, config, factoryId) {
       const unavailableReason = runnerUnavailable(runner, config)
       return { ...runner, available: !unavailableReason, unavailableReason }
     }),
+    // Workspaces show their mode and whether the host bound them; never the host path.
+    workspaces: (definition.workspaces ?? []).map((workspace) => {
+      const binding = config.workspaces?.get(workspace.id)
+      return { id: workspace.id, purpose: workspace.purpose, write: workspace.write, readers: workspace.readers, editors: workspace.editors,
+        state: workspace.state.map(({ file }) => file), bound: Boolean(binding), private: Boolean(binding?.private),
+        history: binding?.history ?? null }
+    }),
     webhooks: (definition.webhooks ?? []).map((webhook) => ({
       ...webhook, configured: supportsWebhook(webhook) && Boolean(config.webhookSecrets?.has(webhook.secretName)),
       path: `${apiPrefix}/webhooks/${factoryId}/${webhook.id}`,
@@ -521,10 +528,13 @@ export async function startServer(config = readConfig()) {
       return writeEvent(response, 'ready', {})
     }
 
+    // The frozen diff of a persistent workspace, read from the run's folder for the gate view and the inspector.
+    const changeset = /^\/api\/v1\/threads\/([\w-]{1,100})\/workspaces\/([a-zA-Z0-9][a-zA-Z0-9_.-]{0,63})\/changeset$/.exec(pathname)
+    if (changeset && method === 'GET') return json(response, 200, await threads.workspaceChangeset(changeset[1], changeset[2]))
     const match = /^\/api\/v1\/threads\/([\w-]{1,100})(?:\/(gate|cancel|messages|patch|spec|delivery|file|review|input|retry-stage|failed-patch))?$/.exec(pathname)
     if (!match) throw new HttpError(404, 'Endpoint not found')
     const [, id, action] = match
-    if (method === 'GET' && action === undefined) return json(response, 200, threads.get(id))
+    if (method === 'GET' && action === undefined) return json(response, 200, threads.get(id, { reveal: url.searchParams.get('reveal') === '1' }))
     if (method === 'GET' && action === 'spec') return json(response, 200, await threads.spec(id))
     if (action === 'review') {
       if (method === 'GET') {
@@ -646,7 +656,7 @@ export async function startServer(config = readConfig()) {
     throw error
   }
   scheduler.tick()
-  return { server, close }
+  return { server, close, store }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

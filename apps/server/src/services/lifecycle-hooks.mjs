@@ -18,7 +18,7 @@ export function matchLifecycleJobs(thread, type, data, count) {
       const key = JSON.stringify([thread.factoryId, rule.id])
       const fence = lineage.length >= 4
       return { rule, event, lineage: [...lineage, key], fence,
-        output: rule.includeOutput ? thread.state.history.findLast(({ stageId }) => !event.stage || event.stage === stageId)?.output?.slice(0, 8_000) : undefined }
+        output: rule.includeOutput && !thread.workspacePrivate ? thread.state.history.findLast(({ stageId }) => !event.stage || event.stage === stageId)?.output?.slice(0, 8_000) : undefined }
     })
     .filter(({ rule, fence }) => rule.waitForCompletion || !fence && count++ < 64)
 }

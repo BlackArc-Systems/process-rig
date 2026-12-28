@@ -51,6 +51,11 @@ export async function prepareAttachedWorkspace(dataDir, id, projectId, source, s
   return repo
 }
 
+// The run's own copy of a persistent workspace: <dataDir>/workspaces/<thread>/pinned/<id>/{base,work}
+export function pinnedPath(dataDir, id, workspaceId) {
+  return join(dataDir, 'workspaces', id, 'pinned', workspaceId)
+}
+
 export function attachmentPath(dataDir, id, projectId) {
   return join(dataDir, 'workspaces', id, 'attached', projectId)
 }
@@ -133,7 +138,7 @@ export async function listDeliverables(repo, signal) {
   return paths
 }
 
-function pathParts(input, allowRoot = false) {
+export function pathParts(input, allowRoot = false) {
   if (allowRoot && (input === '.' || input === undefined)) return []
   if (typeof input !== 'string' || !input || input.length > 512 || isAbsolute(input) || /[\\\x00-\x1f]/.test(input)) {
     throw new Error('Use a relative repository path')
@@ -145,7 +150,7 @@ function pathParts(input, allowRoot = false) {
   return parts
 }
 
-async function inspectPath(repo, parts, createParents = false) {
+export async function inspectPath(repo, parts, createParents = false) {
   let path = repo
   for (const [index, part] of parts.entries()) {
     path = resolve(path, part)

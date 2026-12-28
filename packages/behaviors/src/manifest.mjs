@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import Ajv2020 from 'ajv/dist/2020.js'
 import addFormats from 'ajv-formats'
 import { parseDocument } from 'yaml'
+import { checkGlob } from '../../workspaces/src/index.mjs'
 
 export const behaviorId = /^[a-z][a-z0-9-]{0,63}$/
 const semver = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
@@ -15,7 +16,28 @@ const toolName = /^[a-z][a-z0-9_]{0,47}$/
 const fileLimit = 256 * 1024
 const totalLimit = 1024 * 1024
 const known = new Set(['id', 'version', 'description', 'guidance', 'runner', 'entry', 'timeoutSeconds', 'workspace',
-  'inputs', 'outputs', 'files', 'connections', 'secrets', 'effects'])
+  'inputs', 'outputs', 'files', 'connections', 'secrets', 'effects', 'mounts'])
+export const mountName = /^[a-z][a-z0-9_-]{0,31}$/
+
+// mounts: persistent workspaces the stage binds by name. { <name>: { edit?: [files it may change] } }
+function readMounts(value, fail) {
+  if (value === undefined) return {}
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length > 8) fail('mounts must map up to 8 mount names')
+  const mounts = {}
+  for (const [name, spec] of Object.entries(value)) {
+    if (!mountName.test(name)) fail('mount names are short lowercase names: ' + name)
+    if (spec !== null && (typeof spec !== 'object' || Array.isArray(spec) || Object.keys(spec).some((key) => key !== 'edit'))) {
+      fail('mount ' + name + ' takes only an edit list')
+    }
+    const edit = spec?.edit
+    if (edit !== undefined && (!Array.isArray(edit) || edit.length > 64 || new Set(edit).size !== edit.length ||
+        edit.some((path) => typeof path !== 'string' || !(relativeFile.test(path) || /[*?]/.test(path)) || !checkGlob(path)))) {
+      fail('mount ' + name + ': edit must list relative file paths or globs (*, **, ?)')
+    }
+    mounts[name] = edit?.length ? { edit: [...edit] } : {}
+  }
+  return mounts
+}
 
 export function parseBehaviorRef(value) {
   const match = typeof value === 'string' && /^(?:([a-z][a-z0-9-]{0,39})\/)?([a-z][a-z0-9-]{0,63})@([1-9]\d{0,3}|0)$/.exec(value)
@@ -102,6 +124,7 @@ export async function readBehavior(tree, { label, sourceCommit } = {}) {
   const connections = list(data.connections, toolName, name + ': connections', 16)
   const secrets = list(data.secrets, secretName, name + ': secrets', 16)
   if (connections.length && effects === 'none') fail('a behavior with connections must declare effects read or write')
+  const mounts = readMounts(data.mounts, fail)
   const schema = (value, key) => {
     if (value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 1 && typeof value.file === 'string') {
       if (!code[value.file]) fail(key + ' file ' + value.file + ' is missing')
@@ -129,12 +152,22 @@ export async function readBehavior(tree, { label, sourceCommit } = {}) {
     // fixtures/<case>/workspace/** is the workspace copy a workspace: read behavior sees in behavior test.
     const files = Object.entries(code).filter(([path]) => path.startsWith(base + 'workspace/'))
     const workspace = files.length ? Object.fromEntries(files.map(([path, text]) => [path.slice(base.length + 10), text])) : undefined
-    return { name: fixture, input, expected, ...(responses && { responses }), ...(plan && { plan }), ...(workspace && { workspace }) }
+    // fixtures/<case>/mounts/<name>/** are the mount copies; expected-state.json is the mount state after the run.
+    const mountFiles = Object.entries(code).filter(([path]) => path.startsWith(base + 'mounts/'))
+    const fixtureMounts = {}
+    for (const [path, text] of mountFiles) {
+      const [mount, ...rest] = path.slice(base.length + 7).split('/')
+      if (!Object.hasOwn(mounts, mount) || !rest.length) fail('fixture ' + fixture + ' has files for an undeclared mount ' + mount)
+      ;(fixtureMounts[mount] ??= {})[rest.join('/')] = text
+    }
+    const expectedState = code[base + 'expected-state.json'] && parseJson(code[base + 'expected-state.json'], name + ': ' + base + 'expected-state.json')
+    return { name: fixture, input, expected, ...(responses && { responses }), ...(plan && { plan }), ...(workspace && { workspace }),
+      ...(mountFiles.length && { mounts: fixtureMounts }), ...(expectedState && { expectedState }) }
   })
   return {
     id: name, version: data.version, major: Number(version[1]), description: data.description.trim(),
     guidance: { when: data.guidance.when.trim(), ...(data.guidance.notes && { notes: data.guidance.notes.trim() }) },
-    runner: data.runner, entry: data.entry, timeoutSeconds, workspace, effects, files, connections, secrets,
+    runner: data.runner, entry: data.entry, timeoutSeconds, workspace, effects, files, connections, secrets, mounts,
     inputs, outputs, fixtures, code, digest: folderDigest(code), source: label, sourceCommit: sourceCommit ?? null,
   }
 }
@@ -145,5 +178,11 @@ export function isDataRef(value) {
     Object.keys(value).every((key) => ['from', 'path', 'version'].includes(key))
 }
 
-export const builtinData = new Set(['run.request', 'run.event', 'run.git', 'run.gates'])
+// One value from a state file in a persistent workspace: { state: <workspace>, file: <state file>, path?: /json/pointer }
+export function isStateRef(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value) && typeof value.state === 'string' &&
+    typeof value.file === 'string' && Object.keys(value).every((key) => ['state', 'file', 'path'].includes(key))
+}
+
+export const builtinData = new Set(['run.request', 'run.event', 'run.git', 'run.gates', 'run.workspaces', 'run.writeback'])
 export const dataName = /^[a-zA-Z][\w-]{0,63}\.[a-zA-Z][\w-]{0,39}$/

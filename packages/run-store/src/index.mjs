@@ -63,6 +63,10 @@ export function openRunStore(path) {
     );
     CREATE INDEX IF NOT EXISTS stage_data_cache ON stage_data(thread_id, name, digest, inputs_digest);
   `)
+  // Records from a stage that reads a private workspace: Studio shows keys, size and digest unless asked.
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('stage_data') WHERE name = 'private'").get()) {
+    db.exec('ALTER TABLE stage_data ADD COLUMN private INTEGER NOT NULL DEFAULT 0')
+  }
 
   const select = db.prepare('SELECT document FROM threads WHERE id = ?')
   const list = db.prepare(`SELECT document FROM threads WHERE coalesce(json_extract(document, '$.factoryId'), 'default') = ?
@@ -87,10 +91,10 @@ export function openRunStore(path) {
   const insertAudit = db.prepare('INSERT INTO factory_audit (factory_id,document) VALUES (?,?)')
   const selectAudit = db.prepare('SELECT id,document FROM factory_audit WHERE factory_id = ? ORDER BY id DESC LIMIT 100')
   const insertData = db.prepare(`INSERT INTO stage_data (thread_id,name,version,value,producer,behavior,behavior_version,digest,
-    source_commit,inputs_digest,attempt,demo,files,created_at)
-    VALUES (?,?,(SELECT coalesce(max(version),0)+1 FROM stage_data WHERE thread_id = ? AND name = ?),?,?,?,?,?,?,?,?,?,?,?)
+    source_commit,inputs_digest,attempt,demo,files,created_at,private)
+    VALUES (?,?,(SELECT coalesce(max(version),0)+1 FROM stage_data WHERE thread_id = ? AND name = ?),?,?,?,?,?,?,?,?,?,?,?,?)
     RETURNING version`)
-  const dataColumns = 'thread_id,name,version,value,producer,behavior,behavior_version,digest,source_commit,inputs_digest,attempt,demo,files,created_at'
+  const dataColumns = 'thread_id,name,version,value,producer,behavior,behavior_version,digest,source_commit,inputs_digest,attempt,demo,files,created_at,private'
   const latestData = db.prepare(`SELECT ${dataColumns} FROM stage_data WHERE thread_id = ? AND name = ? ORDER BY version DESC LIMIT 1`)
   const versionData = db.prepare(`SELECT ${dataColumns} FROM stage_data WHERE thread_id = ? AND name = ? AND version = ?`)
   const cachedData = db.prepare(`SELECT ${dataColumns} FROM stage_data WHERE thread_id = ? AND name = ? AND digest = ? AND inputs_digest = ?
@@ -104,7 +108,7 @@ export function openRunStore(path) {
     threadId: row.thread_id, name: row.name, version: row.version, value: JSON.parse(row.value), producer: row.producer,
     behavior: row.behavior ?? undefined, behaviorVersion: row.behavior_version ?? undefined, digest: row.digest ?? undefined,
     sourceCommit: row.source_commit ?? undefined, inputsDigest: row.inputs_digest ?? undefined, attempt: row.attempt ?? undefined,
-    demo: row.demo === 1, files: row.files ? JSON.parse(row.files) : [], createdAt: row.created_at,
+    demo: row.demo === 1, files: row.files ? JSON.parse(row.files) : [], createdAt: row.created_at, ...(row.private === 1 && { private: true }),
   }
   const unpack = (row) => row && JSON.parse(row.document)
   const get = (id) => unpack(select.get(id))
@@ -150,7 +154,7 @@ export function openRunStore(path) {
       const { version } = insertData.get(record.threadId, record.name, record.threadId, record.name, record.text, record.producer,
         record.behavior ?? null, record.behaviorVersion ?? null, record.digest ?? null, record.sourceCommit ?? null,
         record.inputsDigest ?? null, record.attempt ?? null, record.demo ? 1 : 0,
-        record.files?.length ? JSON.stringify(record.files) : null, new Date().toISOString())
+        record.files?.length ? JSON.stringify(record.files) : null, new Date().toISOString(), record.private ? 1 : 0)
       return version
     },
     data: (threadId, name, version) => dataRow(version === undefined ? latestData.get(threadId, name) : versionData.get(threadId, name, version)),
