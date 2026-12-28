@@ -1,0 +1,39 @@
+id: tally
+version: 1.0.0
+description: Add to the run counter.
+guidance:
+  when: Use when a test needs a deterministic behavior.
+runner: behaviors-python
+entry:
+  - python3
+  - run.py
+timeoutSeconds: 30
+workspace: none
+inputs:
+  type: object
+  required:
+    - by
+  additionalProperties: false
+  properties:
+    by:
+      type: integer
+outputs:
+  type: object
+  required:
+    - status
+    - runs
+  properties:
+    status:
+      enum:
+        - ok
+    runs:
+      type: integer
+    summary:
+      type: string
+connections: []
+secrets: []
+effects: none
+mounts:
+  state:
+    edit:
+      - state.json

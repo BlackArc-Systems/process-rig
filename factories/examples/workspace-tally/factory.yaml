@@ -1,0 +1,62 @@
+schemaVersion: '0.2.0'
+name: Workspace sample
+repositories: []
+workerDefaults: { model: auto }
+x-blackarc:
+  governance: { allowAutomaticDelivery: false }
+  workspaces:
+    - id: notes
+      purpose: Notes a worker may read.
+      write: read
+      readers: all
+    - id: tally
+      purpose: The counters this factory keeps.
+      write: gate
+      readers: code
+      editors: code
+      state:
+        - file: state.json
+          schema: { type: object, required: [counters], properties: { counters: { type: object, additionalProperties: { type: integer } } } }
+blueprint:
+  worker: lead
+  start: { to: intake }
+  stages:
+    intake:
+      worker: lead
+      prompt: Read the request and the notes.
+      x-blackarc:
+        workspaces: [notes]
+      to: count
+    count:
+      worker: helper
+      prompt: Count in code. This text documents the step.
+      x-blackarc:
+        behavior:
+          use: tally@1
+          mounts: { state: tally }
+          with: { by: 1 }
+      to: confirm
+    confirm:
+      worker: helper
+      prompt: Show the changes. This text documents the step.
+      gates:
+        apply: { prompt: Write the counters?, outputs: Approval }
+      x-blackarc:
+        behavior: { use: show@1 }
+        writeBack: [tally]
+        rejectTo: intake
+      to:
+        - stage: done
+          when: The state was written.
+          x-blackarc: { if: { data: run.writeback, path: /tally/status, in: [applied, nothing] } }
+        - stage: clash
+          when: The live state changed in the same place.
+          x-blackarc: { if: { data: run.writeback, path: /tally/status, equals: conflict } }
+    done:
+      worker: helper
+      prompt: Say it is done.
+      to: end
+    clash:
+      worker: helper
+      prompt: Tell the person which key changed.
+      to: end

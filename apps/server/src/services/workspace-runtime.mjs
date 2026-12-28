@@ -55,6 +55,17 @@ export function createWorkspaceRuntime({ config, runData }) {
   const root = (thread, id) => pinnedPath(config.dataDir, thread.id, id)
   const work = (thread, id) => join(root(thread, id), 'work')
   const closed = (thread, id) => (thread.closedWorkspaces ?? []).includes(id)
+  // Inside a parallel scope, the first branch that edits a workspace owns its copy for the run.
+  const branchOwners = new Map()
+  const claimEdit = (thread, stage, id) => {
+    const stages = thread.definition.blueprints?.find((item) => item.id === thread.blueprintId)?.stages ?? []
+    const scope = stages.find((item) => item.id === stage.parentId)
+    if (!scope?.parallel) return
+    const key = thread.id + '\0' + id + '\0' + scope.id
+    const owner = branchOwners.get(key) ?? stage.id
+    if (owner !== stage.id) throw new Error(stage.name + ': workspace ' + id + ' is editable by one branch only; ' + owner + ' already edits it')
+    branchOwners.set(key, owner)
+  }
 
   async function edited(thread, id) {
     if ((await readOpsLog(root(thread, id))).length) return true
@@ -144,6 +155,7 @@ export function createWorkspaceRuntime({ config, runData }) {
       for (const { mount, path, text } of files) {
         const id = stage.behavior.mounts[mount]
         if (closed(thread, id)) throw new Error(stage.name + ': workspace ' + id + ' was already written back')
+        claimEdit(thread, stage, id)
         const declaration = declared(thread, id)
         const entry = declaration.state.find(({ file }) => file === path)
         if (entry) {
@@ -162,6 +174,7 @@ export function createWorkspaceRuntime({ config, runData }) {
       for (const { mount, file, ops: list } of ops) {
         const id = stage.behavior.mounts[mount]
         if (closed(thread, id)) throw new Error(stage.name + ': workspace ' + id + ' was already written back')
+        claimEdit(thread, stage, id)
         const result = await updateStateFile({ root: root(thread, id), work: work(thread, id), binding: binding(id),
           declaration: declared(thread, id), file, ops: list, stage: stage.id })
         changed.push({ workspace: id, path: file, keys: result.changed })
@@ -218,7 +231,10 @@ export function createWorkspaceRuntime({ config, runData }) {
         } }] : []),
       ]
       if (editable.length) {
-        const guard = (id) => { if (closed(thread, id)) throw new Error('Workspace ' + id + ' was already written back; its copy is closed') }
+        const guard = (id) => {
+          if (closed(thread, id)) throw new Error('Workspace ' + id + ' was already written back; its copy is closed')
+          claimEdit(thread, stage, id)
+        }
         const editStateFiles = [...new Set(editable.flatMap((id) => declared(thread, id).state.map(({ file }) => file)))]
         tools.push(
           { definition: fn('workspace_write', 'Create or replace a plain file in the run copy of a workspace. Not for state files.',

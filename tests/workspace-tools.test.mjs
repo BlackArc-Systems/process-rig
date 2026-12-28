@@ -108,3 +108,23 @@ test('a worker stage gets read tools only for the workspaces it lists',
     assert.ok(!JSON.stringify(rig.store.events(id)).includes('remember the milk'), 'no file text in events')
     assert.equal(waiting.status, 'waiting')
   })
+
+test('two parallel branches cannot both edit one workspace copy', async (t) => {
+  const { createWorkspaceRuntime } = await import('../apps/server/src/services/workspace-runtime.mjs')
+  const dataDir = await tempFolder(t)
+  const live = await tempFolder(t)
+  await writeFiles(live, { 'notes/a.md': 'x\n' })
+  const workspaces = readWorkspaces({ BSF_WORKSPACES: JSON.stringify({ ws: { path: live, include: ['notes/**'], write: 'gate', history: 'git' } }) }, {}, dataDir)
+  const runtime = createWorkspaceRuntime({ config: { dataDir, workspaces }, runData: null })
+  const declaration = { id: 'ws', write: 'gate', readers: 'all', editors: 'all', state: [] }
+  const branch = (id) => ({ id, name: id, parentId: 'fan', workspaces: [{ id: 'ws', edit: true }] })
+  const thread = { id: 'thread-1', blueprintId: 'main', definition: { workspaces: [declaration],
+    blueprints: [{ id: 'main', stages: [{ id: 'fan', kind: 'scope', parallel: true }, branch('left'), branch('right')] }] } }
+  const pinned = await runtime.pinAll(thread, () => {})
+  const write = (stage) => runtime.tools(pinned, branch(stage)).find(({ definition }) => definition.function.name === 'workspace_write')
+  await write('left').execute({ workspace: 'ws', path: 'notes/left.md', content: 'l\n' })
+  await write('left').execute({ workspace: 'ws', path: 'notes/left2.md', content: 'l\n' })
+  await assert.rejects(write('right').execute({ workspace: 'ws', path: 'notes/right.md', content: 'r\n' }), /one branch.*left/)
+  await assert.rejects(runtime.applyBehaviorChanges(pinned, { ...branch('right'), behavior: { mounts: { m: 'ws' } } },
+    { files: [{ mount: 'm', path: 'notes/r.md', text: 'r' }] }), /one branch.*left/)
+})
