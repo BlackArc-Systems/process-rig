@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import Markdown from "react-markdown";
 import { questionsIn, typedMarkdown } from "./typed-output.js";
+import { reworkOf } from "./rework.js";
 import remarkGfm from "remark-gfm";
 import {
   Activity, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, BarChart3, Box, Check,
@@ -686,6 +687,7 @@ function ThreadDetail({ thread, factory, busy, act, open }) {
   const review = thread.review;
   const workerName = (id) => factory.workers.find((item) => item.id === id)?.name || id;
   const stage = blueprint?.stages.find((item) => item.id === thread.stageId);
+  const rework = reworkOf(thread.outputs, blueprint?.stages);
   const answers = answersByOutput(thread);
   const questions = questionsIn(thread.outputs);
   useEffect(() => {
@@ -732,7 +734,7 @@ function ThreadDetail({ thread, factory, busy, act, open }) {
             {thread.messages?.[index - 1] && <Message name="You" time={thread.messages[index - 1].time}><div className="user-text">{thread.messages[index - 1].text}</div></Message>}
             <AnsweredInputs answers={answers.get(index)} workerName={workerName}/>
             <Message worker={output.worker} name={workerName(output.worker)}><RichText>{typedMarkdown(output.text, questions)}</RichText></Message>
-            {output.decisions?.map((decision) => <div className="decision-record" key={decision.gateId}><Diamond size={14}/><span>{decision.approved ? "Approved" : "Rejected"}{decision.response && " · " + decision.response}</span></div>)}
+            {output.decisions?.map((decision) => <div className="decision-record" key={decision.gateId}><Diamond size={14}/><span>{decision.approved ? "Approved" : blueprint?.stages.find(({ id }) => id === output.stageId)?.rejectTo ? "Returned for rework" : "Rejected"}{decision.response && " · " + decision.response}</span></div>)}
           </React.Fragment>)}
           {thread.conversational && thread.messages?.length > 0 && thread.messages.length >= thread.outputs.length &&
             <Message name="You" time={thread.messages.at(-1).time}><div className="user-text">{thread.messages.at(-1).text}</div></Message>}
@@ -742,7 +744,8 @@ function ThreadDetail({ thread, factory, busy, act, open }) {
             {thread.hookWait.children.map(({ id, name }) => <a key={id} href={href(id)}>{name}</a>)}
           </div></div>}
           <AnsweredInputs answers={answers.get(-1)} workerName={workerName}/>
-          {running(thread) && !thread.hookWait && <div className="working" role="status"><span className="live-dot"/>{thread.status === "queued" ? "Queued for a worker" : stage ? workerName(stage.worker) + " is working…" : "Exporting patch…"}</div>}
+          {running(thread) && !thread.hookWait && <div className="working" role="status"><span className="live-dot"/>{thread.status === "queued" ? "Queued for a worker" : stage ? workerName(stage.worker) + " is working…" : "Exporting patch…"}
+            {rework && <span>Reworking from your feedback. “{rework.name}” opens again when the new version is ready.</span>}</div>}
           <ReviewFeedback thread={thread}/>
           {thread.status === "failed" && <div className="error" role="alert"><CircleAlert size={17}/>{thread.events.at(-1)?.message}</div>}
           {thread.inputRequest && <InputRequest key={thread.inputRequest.id} input={thread.inputRequest}

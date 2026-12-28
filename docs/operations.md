@@ -496,7 +496,7 @@ For a workflow that plans before drafting its spec:
 
 - Enable `x-blackarc.specDriven` and choose a top-level `x-blackarc.specStage` with an unconditional approval gate.
 - Earlier stages can inspect the workspace and report findings. The specification stage writes the OpenSpec files and later stages use the approved scope.
-- Set a review stage's `x-blackarc.rejectTo` to a sibling stage to return rejected work for rework.
+- Set a review stage's `x-blackarc.rejectTo` to a sibling stage to return rejected work for rework. The work can go back as often as needed: the gate opens again each time, until it is approved.
 
 Both settings are available in **Blueprint editor**.
 

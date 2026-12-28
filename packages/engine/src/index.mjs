@@ -82,7 +82,8 @@ export function applyGateDecision(definition, blueprintId, state, decision) {
   if (index < 0 || state.gate.id !== stage.gates[index]?.id) throw new Error('Pending gate is out of order');
   const decisions = [...latest.decisions, { gateId: state.gate.id, ...decision }];
   const history = [...state.history.slice(0, -1), { ...latest, decisions }];
-  const updated = { ...state, history, gate: null };
+  // The step limit stops a workflow that loops on its own. A person's decision starts the count again.
+  const updated = { ...state, history, gate: null, steps: 0 };
   if (!decision.approved) {
     if (stage.rejectTo) return transition(updated, stage.rejectTo, stage.parentId, stage.id);
     if (blueprint.specDriven || typeof stage.to === 'string') return { ...updated, status: 'rejected' };
