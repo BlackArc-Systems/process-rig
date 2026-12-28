@@ -8,6 +8,7 @@ ProcessRig SHALL give a Pi worker only the prompt, skills, tools, folder, model 
 
 - **WHEN** the project holds `AGENTS.md`, `CLAUDE.md` or a `.pi` folder
 - **THEN** none of their text is added to the worker's prompt
+- **AND** the prompt sent to the model equals the compiled prompt
 
 #### Scenario: Unlisted tool
 

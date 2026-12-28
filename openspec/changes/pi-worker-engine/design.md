@@ -8,6 +8,8 @@ References are to `main` at `3073c04` and Pi 1.12.0.
 - Pi has no sandbox and no approval step. Its docs say to supply both.
 - Pi's docs list API keys and tokens for Anthropic, and no Claude plan sign-in.
 
+A trial on 2026-12-28 ran the coding-workflow factory's `principled-coder` through `createAgentSession` with a provider that calls `requestModel`. With Claude Sonnet on the Claude account it edited one line of a 40,001-line file, ran one check in the locked container and called `submit_result`: 5 model calls, 15 seconds. The model saw only the factory's tools, a call to an unlisted `bash` was refused, and no planted project instruction reached it. The trial used the current file tools, not Pi's, and did not test `bash`, pausing, delegation, compaction or cancel.
+
 ## Goals / Non-Goals
 
 **Goals:** One generic Pi agent for each worker, fully described by the factory. The same result, or better, for every factory feature. The same safety as today.
@@ -16,7 +18,7 @@ References are to `main` at `3073c04` and Pi 1.12.0.
 
 ## Decisions
 
-1. **The factory is the only source.** Supply a `ResourceLoader` that returns the compiled system prompt and skills and nothing else. No `AGENTS.md`, `.pi` folder, user settings, extension, theme or default prompt is read. Settings and sessions are in memory. A test puts an `AGENTS.md`, `CLAUDE.md` and `.pi/` in the project and checks that no text from them reaches the model.
+1. **The factory is the only source.** Supply a `ResourceLoader` that returns the compiled system prompt and skills and nothing else. No `AGENTS.md`, `.pi` folder, user settings, extension, theme or default prompt is read. Settings and sessions are in memory. A test puts an `AGENTS.md`, `CLAUDE.md` and `.pi/` in the project and checks that no text from them reaches the model. Pi 1.12.0 still adds a `<model>` and a `<cwd>` block, with the host path, to a supplied prompt. Remove both in the model provider, and test that the prompt sent equals the compiled prompt.
 2. **Tools are listed, never assumed.** Pass exactly the tools the factory and the worker allow. A tool that is not listed does not exist for that worker.
 3. **Keep the factory's tool names.** `list_files`, `search_files`, `read_file`, `write_file`, `delete_file`, `verify` and `read_diff` keep working in `tools:`. Hook rules, protected paths and the Studio picker use these names. Add two: `edit_file` and `bash`.
 4. **Run tools in the locked container.** One container for each worker stage: no network, read-only root, no capabilities, user 65534, no secrets. It holds a copy of the workspace without `.git`. All file tools and `bash` act on that copy.
