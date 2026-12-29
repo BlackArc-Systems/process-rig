@@ -621,7 +621,7 @@ export async function startServer(config = readConfig()) {
     }
     if (method === 'POST' && action === 'cancel') return json(response, 200, threads.cancel(id))
     if (method === 'POST' && action === 'run-again') {
-      const result = threads.runAgain(id)
+      const result = threads.runAgain(id, await readBody(request))
       store.recordAudit(result.factoryId ?? 'default', 'run.started_again', 'Operator ran a finished thread again', { threadId: result.id, from: id })
       return json(response, 201, result)
     }

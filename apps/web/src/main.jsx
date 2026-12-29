@@ -626,8 +626,18 @@ const noteHints = {
   none: "This is the last step, so Approve keeps this note with your decision.",
 };
 
+function RunAgain({ messages = 0, busy, onRun }) {
+  const [send, setSend] = useState(true);
+  return <>
+    {messages > 0 && <label className="check-row"><input type="checkbox" checked={send} onChange={(event) => setSend(event.target.checked)}/>
+      Send my {messages === 1 ? "message" : messages + " messages and notes"} from this run to the new one</label>}
+    <button className="primary" disabled={busy} onClick={() => onRun(send)}>Run again</button>
+  </>;
+}
+
 function DirectionStatus({ direction, thread }) {
   return direction && <>
+    {direction.earlierRun && <small>From an earlier run of this request.</small>}
     {!direction.received && !(direction.gateId && direction.stages) && <small>{running(thread) ? "The next worker reads this message." : thread.status === "completed" ? "The run ended before a worker read this message." : "No worker has read this message yet."}</small>}
     {direction.received && direction.gateId && <small>A worker received this note.</small>}
     {direction.stages && <small>Only this stage reads the message, because its workspace is private.</small>}
@@ -957,7 +967,6 @@ function App() {
     return () => { stale = true; clearTimeout(delay); clearInterval(backup); events.close(); };
   }, [path, locked, revision, factoryId]);
 
-  const runAgain = () => act(path + "/run-again", {});
   async function act(endpoint, body, method) {
     setBusy(true);
     setError("");
@@ -1059,7 +1068,7 @@ function App() {
         renderMarkdown={(text) => <RichText>{text}</RichText>}/>}
       {modal.type === "cancel" && <><p>Stop this run? Its conversation and activity will remain available.</p><button className="danger" disabled={busy} onClick={() => act(path + "/cancel", {})}>Cancel thread</button></>}
       {modal.type === "run-again" && <><p>Start a new run of the same request with the factory as it is now. This run stays available. Check any external actions that already ran.</p>
-        <button className="primary" disabled={busy} onClick={runAgain}>Run again</button></>}
+        <RunAgain messages={thread?.earlierMessages} busy={busy} onRun={(messages) => act(path + "/run-again", { messages })}/></>}
       {modal.type === "retry-stage" && <><p>Restart the stage from its workspace checkpoint. The failed attempt stays available. Check any external actions that already ran before retrying.</p>
         <button className="primary" disabled={busy} onClick={() => act(path + "/retry-stage", { attemptId: modal.asset })}>Retry stage</button></>}
       {modal.type === "delivery" && <><p>Publish the completed patch as a draft pull request to <strong>{thread.artifact.delivery.repo}</strong>.</p>

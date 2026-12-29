@@ -44,6 +44,18 @@ export function approvalDirection(thread, gateId, text, config) {
     gateId, ...(stages.length && { stages }) }
 }
 
+/** What the operator said in a run, for a new run of the same request: messages and gate notes, oldest first. */
+export function carriedDirections(thread, events, config) {
+  const stages = thread.definition.blueprints.find(({ id }) => id === thread.blueprintId)?.stages
+  const notes = events.filter(({ type, data }) => ['gate.approved', 'gate.rejected'].includes(type) && data?.note).map(({ time, data }) => {
+    const stage = stages.find(({ id }) => id === data.stageId)
+    return { text: data.note, time, stageId: data.stageId, ...(stageIsPrivate(thread, stage, config) && { stages: [stage.id] }) }
+  })
+  return [...(thread.directions ?? []).filter(({ gateId }) => !gateId), ...notes].sort((left, right) => left.time.localeCompare(right.time))
+    .map(({ text, time, stageId, stages: only, earlierRun = thread.id }) =>
+      ({ id: randomUUID(), text, time, stageId, turn: 0, earlierRun, ...(only && { stages: only }) }))
+}
+
 /**
  * What one worker needs to read the operator's messages.
  * onReceived(direction) runs when a worker takes a message; onFinished() when this worker takes no more.

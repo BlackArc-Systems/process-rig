@@ -84,6 +84,11 @@ json.dump({"status": "ok", "value": 1}, open(os.path.join(out, "output.json"), "
 ` })
   await assert.rejects(runBehavior({ behavior, input: { value: 1 }, sandbox: false, signal: AbortSignal.timeout(20_000) }),
     /deliverables\/other.md is not listed in files/)
+  const pattern = async (glob) => runBehavior({ behavior: { ...behavior, files: (await sample(t, { manifest: sampleManifest({ files: [glob] }) })).behavior.files },
+    input: { value: 1 }, sandbox: false, signal: AbortSignal.timeout(20_000) })
+  assert.deepEqual((await pattern('*/other.md')).files.map(({ path }) => path), ['deliverables/other.md'])
+  await assert.rejects(pattern('*.md'), /is not listed in files/, 'a * stays inside one folder')
+  await assert.rejects(pattern('**/other.md'), /files/)
 })
 
 test('behavior test passes a deterministic behavior and fails one that prints the clock', async (t) => {
