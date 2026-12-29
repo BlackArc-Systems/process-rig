@@ -22,7 +22,7 @@ import { createRunData } from '../../../../packages/run-data/src/index.mjs'
 import { executeBehaviorStage, readDataValue } from './behavior-stage.mjs'
 import { callConnections } from '../../../../packages/behaviors/src/connections.mjs'
 import { answererFor, answerResult, escalationCause, keepAnswer, readAnswer, stageInputLimit } from './input-answers.mjs'
-import { canSteer, directionsFor, finishingPrivateStage, privateStagesFor } from './run-directions.mjs'
+import { approvalDirection, canSteer, directionsFor, finishingPrivateStage, privateStagesFor } from './run-directions.mjs'
 import { checkWorkspaceBindings, createWorkspaceRuntime, stageIsPrivate, stageProviders } from './workspace-runtime.mjs'
 
 export class HttpError extends Error {
@@ -252,9 +252,10 @@ export function createThreads(config, factories, store) {
       !(thread.artifactReviews ?? []).some((item) => item.spec) &&
       !specApproved(thread, blueprint)
     const { reviewFiles } = blueprint.stages.find(({ id }) => id === thread.stageId)
-    const files = await collectReviewFiles({ repo, specDocuments: spec ? thread.specDocuments : undefined, reviewFiles, signal })
+    const { files, omitted } = await collectReviewFiles({ repo, specDocuments: spec ? thread.specDocuments : undefined, reviewFiles, signal,
+      hidden: [...(thread.definition.governance?.protectedPaths ?? []), changeDirectory(thread.id)] })
     const review = createArtifactReview({ id: 'rev_' + randomUUID(), gateId: thread.gate.id, stageId: thread.stageId,
-      gateIndex: thread.state.gateIndex, files, reviewFiles, output: thread.state.history.at(-1)?.output })
+      gateIndex: thread.state.gateIndex, files, omitted, reviewFiles, output: thread.state.history.at(-1)?.output })
     return fromState({ ...thread,
       artifactReviews: [...(thread.artifactReviews ?? []), { ...review, spec, gateKey: gateKey(thread.state) }],
     }, thread.state)
@@ -285,8 +286,16 @@ export function createThreads(config, factories, store) {
     return { ...record, value: undefined, files: undefined, hidden: { keys, bytes: Buffer.byteLength(text), sha256: createHash('sha256').update(text).digest('hex') } }
   }
 
+  // Who reads a note that goes out with an approval of the pending gate.
+  function noteReaders(thread) {
+    if (thread.status !== 'waiting') return undefined
+    const direction = approvalDirection(thread, thread.gate.id, 'note', config)
+    return !direction ? 'none' : direction.stages ? 'stage' : 'workers'
+  }
+
   function get(id, { reveal = false } = {}) {
-    return { ...publicThread(find(id), true), events: store.events(id), data: runData.list(id).map((record) => shownData(record, reveal)) }
+    const thread = find(id)
+    return { ...publicThread(thread, true), noteReaders: noteReaders(thread), events: store.events(id), data: runData.list(id).map((record) => shownData(record, reveal)) }
   }
 
   function patchPath(id) {
@@ -413,7 +422,8 @@ export function createThreads(config, factories, store) {
       }
       if (thread.reviewToApply && thread.mode === 'model') {
         const review = thread.artifactReviews.find(({ id }) => id === thread.reviewToApply)
-        await applyReviewFiles(workspacePath(config.dataDir, thread.id), review.versions.at(-1).files)
+        const before = new Map(review.versions[0].files.map(({ path, text }) => [path, text]))
+        await applyReviewFiles(workspacePath(config.dataDir, thread.id), review.versions.at(-1).files.filter(({ path, text }) => before.get(path) !== text))
         signal.throwIfAborted()
         thread = save({ ...thread, reviewToApply: null }, 'review.applied', 'Approved artifact revision applied')
       }
@@ -955,10 +965,15 @@ export function createThreads(config, factories, store) {
     const nextState = applyGateDecision(thread.definition, thread.blueprintId, thread.state, {
       approved, response: note, ...(review && { reviewId: review.id, revision }),
     })
+    const direction = approved ? approvalDirection(thread, gateId, note, config) : null
+    const directions = direction ? [...(thread.directions ?? []), direction] : thread.directions
+    // The run that opened this gate can still be closing, and its copy of the messages is the one that is saved.
+    const run = active.get(id)
+    if (run && direction) run.directions = directions
     // A gate on a write-back stage: approval applies the frozen diff in the queue; rejection drops it.
     const pendingHere = Object.entries(thread.pendingWriteback ?? {}).filter(([, pending]) => pending.stageId === thread.stageId)
     const leavesStage = !(nextState.status === 'waiting' && nextState.stageId === thread.stageId)
-    const next = fromState({ ...thread,
+    const next = fromState({ ...thread, directions,
       ...(approved && thread.mode === 'model' && revision > 1 && { reviewToApply: review.id }),
       ...(approved && pendingHere.length && leavesStage && { writebackToApply: { stageId: thread.stageId, gateId } }),
       ...(!approved && pendingHere.length && {
@@ -967,15 +982,14 @@ export function createThreads(config, factories, store) {
           [id, { status: 'rejected', changeset: pending.changeset.id, files: 0, keys: 0, conflicts: [] }])) },
       }),
     }, nextState)
-    // The next gate on the same stage must show the saved edit, so the edit is applied before that gate opens.
-    if ((next.writebackToApply || (next.reviewToApply && stage?.reviewFiles)) && next.status === 'waiting') next.status = 'queued'
+    if (next.writebackToApply && next.status === 'waiting') next.status = 'queued'
     // A final-stage gate can complete without another worker. Export its patch in the queue.
     if (next.status === 'completed' && thread.mode === 'model') {
       next.status = 'queued'
       next.finalizing = true
     }
     announceState(save(next, approved ? 'gate.approved' : 'gate.rejected', approved ? 'Gate approved' : 'Gate rejected',
-      { gateId, note, stageId: thread.stageId, worker: stage?.worker, reviewId: review?.id, revision }))
+      { gateId, note, stageId: thread.stageId, worker: stage?.worker, reviewId: review?.id, revision, directionId: direction?.id }))
     requestPump()
     return get(id)
   }

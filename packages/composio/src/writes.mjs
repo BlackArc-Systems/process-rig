@@ -92,8 +92,10 @@ function leaves(value) {
 function gateReview(thread, gate) {
   const decision = thread.state.history.flatMap(({ decisions }) => decisions ?? []).findLast(({ gateId }) => gateId === gate)
   if (!decision?.approved) return null
-  return thread.artifactReviews?.find(({ id }) => id === decision.reviewId)
-    ?.versions.find(({ revision }) => revision === decision.revision) ?? null
+  const review = thread.artifactReviews?.find(({ id }) => id === decision.reviewId)
+  const files = review?.versions.find(({ revision }) => revision === decision.revision)?.files ?? []
+  // A review also shows other Markdown the run changed. It approves a value only when the factory names it for the gate.
+  return review?.reviewFiles ? files : files.filter(({ path }) => !path || /^(?:deliverables|openspec\/changes)\//.test(path))
 }
 
 function eventSender(event) {
@@ -104,9 +106,9 @@ function eventSender(event) {
 export function writeApproval({ approval, fields }, thread) {
   if (approval.type === 'none') return () => {}
   if (approval.type === 'gate') {
-    const review = gateReview(thread, approval.gate)
-    if (!review?.files.length) return null
-    const files = review.files.map(({ text }) => approvedValues(text))
+    const reviewed = gateReview(thread, approval.gate)
+    if (!reviewed?.length) return null
+    const files = reviewed.map(({ text }) => approvedValues(text))
     return (args) => {
       const complete = fields.every((field) => leaves(args[field]).length)
       if (!complete || !files.some((approved) => fields.every((field) => approved(field, args[field])))) {

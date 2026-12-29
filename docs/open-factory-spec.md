@@ -182,7 +182,7 @@ These keys add code steps, typed data, routing in code, ordered skill stacks, an
 | `x-blackarc.stack` (`use`, `phase`) | worker | Give the worker its exported stack skills in rank order, header first. |
 | `x-blackarc.stackExport` | stack header `SKILL.md` | The file list, layers, and digests that `stack export` wrote. |
 | `x-blackarc.answerInputWith` | `factory.yaml` or worker stage | The worker that answers `request_input`: a worker ID, `{ worker, pauseWhenFlagged }`, or `operator`. The stage value wins. Without it, questions pause the thread. [A worker that answers questions](operations.md#let-a-worker-answer-questions) |
-| `x-blackarc.reviewFiles` | stage with a gate | 1 to 20 workspace paths that the review at the gate holds in place of `deliverables/`, such as `.claude/specs/*/SPEC.md`. [Review the real files](operations.md#review-the-real-files) |
+| `x-blackarc.reviewFiles` | stage with a gate | Optional. 1 to 20 workspace paths that choose and order the files in the review, such as `.claude/specs/*/SPEC.md`. Without it, a review holds changed `deliverables/` files and all other changed Markdown. [Choose the review files](operations.md#choose-the-review-files) |
 | `x-blackarc.timeoutMinutes` | worker or worker stage | Optional time limit for a worker stage, in whole minutes up to 10080. `0` means no limit. The stage value wins over the worker value, which wins over `BSF_WORKER_TIMEOUT_MINUTES`. With none set, a stage has no time limit. |
 
 ### Workers on Pi

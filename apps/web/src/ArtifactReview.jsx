@@ -145,6 +145,7 @@ export default function ArtifactReview({ endpoint, reviewId, summary, onUpdated,
     {replaced && <p className="ar-warning">This review belongs to an earlier gate. Open the current gate to edit its draft.</p>}
     {staleVersion && !replaced && <p className="ar-warning">Revision {summary.revision} is now available. Load the latest revision to review it.</p>}
     <VersionDetails record={record}/>
+    {record.omitted && <p className="ar-warning">{record.omitted.count} more changed {record.omitted.count === 1 ? "file is" : "files are"} over the size or count limit of a review and not shown here: {record.omitted.paths.join(", ")}{record.omitted.count > record.omitted.paths.length && " and others"}.</p>}
     {error && <p className="error" role="alert"><CircleAlert size={16}/>{error}</p>}
     {notice && <p className="ar-notice" role="status"><Check size={16}/>{notice}</p>}
     {loading ? <p role="status">Loading revision…</p> : file ? <>

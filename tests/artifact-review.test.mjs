@@ -29,10 +29,10 @@ test('review capture reads spec documents and changed text deliverables without 
   await file('deliverables/binary', Buffer.from([3, 0, 1]))
   await file('deliverables/not-utf8', Buffer.from([0xff]))
   await symlink('../.gitignore', join(repo, 'deliverables/link.txt'))
-  await file('internal.md', 'Keep this outside the review\n')
+  await file('internal.txt', 'Keep this outside the review\n')
 
   const specDocuments = [{ path: 'openspec/changes/change-review/proposal.md', text: '# Proposed change\n' }]
-  assert.deepEqual(await collectReviewFiles({ repo, specDocuments }), [...specDocuments,
+  assert.deepEqual((await collectReviewFiles({ repo, specDocuments })).files, [...specDocuments,
     { path: 'deliverables/new.csv', text: 'word,count\na,4\n' },
     { path: 'deliverables/tracked.md', text: 'Working copy\n' },
   ])

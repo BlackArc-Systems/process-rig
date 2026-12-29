@@ -6,8 +6,8 @@ import { matchesReviewFile } from '../../../../packages/ofs-loader/src/review-fi
 
 const execute = promisify(execFile)
 const specPath = /^openspec\/changes\/[^/]+\/(?:proposal\.md|design\.md|tasks\.md|specs\/[^/]+\/spec\.md)$/
+const markdown = /\.(?:md|markdown)$/i
 const maxFileBytes = 2 * 1024 * 1024
-const maxDeliverableBytes = 2 * 1024 * 1024
 const maxRevisionBytes = 2 * 1024 * 1024
 const maxReviewBytes = 8 * 1024 * 1024
 const maxFiles = 40
@@ -25,28 +25,30 @@ function failure(status, message) {
   return new ArtifactReviewError(status, message)
 }
 
-// reviewFiles are the patterns a gate stage declares. Without them a review holds deliverables.
+// reviewFiles are the patterns a gate stage can declare. Without them a review holds deliverables and other Markdown.
 function reviewPath(path, reviewFiles) {
   return typeof path === 'string' && path.length > 0 && path.length <= 512 &&
     !/[\\\x00-\x1f\x7f]/.test(path) &&
     path.split('/').every((part) => part && part !== '.' && part !== '..' && !/^\.git$/i.test(part)) &&
-    (specPath.test(path) || (reviewFiles ? reviewFiles.some((pattern) => matchesReviewFile(pattern, path)) : path.startsWith('deliverables/')))
+    (specPath.test(path) || (reviewFiles ? reviewFiles.some((pattern) => matchesReviewFile(pattern, path))
+      : path.startsWith('deliverables/') || markdown.test(path)))
 }
 
-function reviewText(text) {
-  return typeof text === 'string' && text.isWellFormed() && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text) &&
-    Buffer.byteLength(text) <= maxFileBytes
-}
+const plainText = (text) => typeof text === 'string' && text.isWellFormed() && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text)
 
-function assertSpecContent(path, text) {
-  if (!specPath.test(path)) return
-  if (!text.trim() || text.length > 24_000) throw failure(422, `${path} must contain 1 to 24,000 characters`)
-  if (path.endsWith('/tasks.md') && !/^\s*- \[[ xX]\]/m.test(text)) {
-    throw failure(422, 'tasks.md needs a task checklist')
-  }
+function specProblem(path, text) {
+  if (!specPath.test(path)) return null
+  if (!text.trim() || text.length > 24_000) return `${path} must contain 1 to 24,000 characters`
+  if (path.endsWith('/tasks.md') && !/^\s*- \[[ xX]\]/m.test(text)) return 'tasks.md needs a task checklist'
   if (path.endsWith('/spec.md') && !/^## (ADDED|MODIFIED|REMOVED|RENAMED) Requirements\s*$/m.test(text)) {
-    throw failure(422, `${path} needs an OpenSpec requirement delta`)
+    return `${path} needs an OpenSpec requirement delta`
   }
+  return null
+}
+
+function assertSpecContent({ path, text }) {
+  const problem = specProblem(path, text)
+  if (problem) throw failure(422, problem)
 }
 
 function assertFiles(files, reviewFiles) {
@@ -56,8 +58,7 @@ function assertFiles(files, reviewFiles) {
   return files.map((file) => {
     const { path, text } = file ?? {}
     if (!reviewPath(path, reviewFiles) || paths.has(path)) throw failure(422, 'Invalid or duplicate review file path')
-    if (!reviewText(text)) throw failure(422, 'Expected plain UTF-8 review content up to 2 MiB per file')
-    assertSpecContent(path, text)
+    if (!plainText(text) || Buffer.byteLength(text) > maxFileBytes) throw failure(422, 'Expected plain UTF-8 review content up to 2 MiB per file')
     paths.add(path)
     bytes += Buffer.byteLength(text)
     if (bytes > maxRevisionBytes) throw failure(413, 'Review files exceed the revision size limit')
@@ -67,7 +68,7 @@ function assertFiles(files, reviewFiles) {
 
 async function gitPaths(repo, args, signal) {
   const { stdout } = await execute('git', ['-c', 'core.hooksPath=/dev/null', ...args], {
-    cwd: repo, signal, timeout: 10_000, maxBuffer: 2 * 1024 * 1024, encoding: 'buffer',
+    cwd: repo, signal, timeout: 10_000, maxBuffer: 8 * 1024 * 1024, encoding: 'buffer',
     env: {
       PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
       GIT_CONFIG_SYSTEM: '/dev/null', GIT_TERMINAL_PROMPT: '0', GIT_LFS_SKIP_SMUDGE: '1',
@@ -77,37 +78,50 @@ async function gitPaths(repo, args, signal) {
   return stdout.toString('utf8').split('\0').filter((path) => path && !path.includes('\uFFFD'))
 }
 
-// Changed files in the order of the patterns. A run's workspace starts as a clean clone, so a file that Git ignores is the run's own work.
-async function changedPaths(repo, reviewFiles, signal) {
-  const scope = reviewFiles?.map((pattern) => ':(glob)' + pattern.replace(/[?[\]]/g, '\\$&')) ?? ['deliverables/']
+async function changedPaths(repo, scope, withIgnored, signal) {
   const paths = await Promise.all([
     gitPaths(repo, ['diff', '--name-only', '--diff-filter=AMT', '--no-renames', '--no-ext-diff',
       '--no-textconv', '-z', 'HEAD', '--', ...scope], signal),
-    gitPaths(repo, ['ls-files', '--others', ...(reviewFiles ? [] : ['--exclude-standard']), '-z', '--', ...scope], signal),
+    gitPaths(repo, ['ls-files', '--others', ...(withIgnored ? [] : ['--exclude-standard']), '-z', '--', ...scope], signal),
   ])
-  const changed = [...new Set(paths.flat())].sort()
-  return reviewFiles ? [...new Set(reviewFiles.flatMap((pattern) => changed.filter((path) => matchesReviewFile(pattern, path))))] : changed
+  return [...new Set(paths.flat())].sort()
 }
 
-export async function collectReviewFiles({ repo, specDocuments = [], reviewFiles, signal } = {}) {
+// Files in review order. A workspace starts as a clean clone, so a Markdown file that Git ignores is the run's own work.
+// hidden paths and folders stay out: files that governance protects and an approved OpenSpec change.
+async function reviewPaths(repo, reviewFiles, hidden, signal) {
+  const shown = (path) => !hidden.some((item) => path === item || path.startsWith(item + '/'))
+  if (reviewFiles) {
+    const changed = await changedPaths(repo, reviewFiles.map((pattern) => ':(glob)' + pattern.replace(/[?[\]]/g, '\\$&')), true, signal)
+    return [...new Set(reviewFiles.flatMap((pattern) => changed.filter((path) => matchesReviewFile(pattern, path))))].filter(shown)
+  }
+  const [deliverables, documents] = await Promise.all([changedPaths(repo, ['deliverables/'], false, signal),
+    changedPaths(repo, [':(glob,icase)**/*.md', ':(glob,icase)**/*.markdown'], true, signal)])
+  return [...deliverables, ...documents.filter((path) => !path.startsWith('deliverables/') && shown(path))]
+}
+
+/** The files for a new review, and the changed files that its limits left out. */
+export async function collectReviewFiles({ repo, specDocuments = [], reviewFiles, hidden = [], signal } = {}) {
   const files = assertFiles(specDocuments)
-  if (!repo) return files
+  files.forEach(assertSpecContent)
+  if (!repo) return { files }
   const seen = new Set(files.map(({ path }) => path))
-  let bytes = 0
-  for (const path of (await changedPaths(repo, reviewFiles, signal)).slice(0, 150)) {
+  const omitted = []
+  let bytes = files.reduce((sum, { text }) => sum + Buffer.byteLength(text), 0)
+  for (const path of await reviewPaths(repo, reviewFiles, hidden, signal)) {
     signal?.throwIfAborted()
-    if (files.length >= maxFiles || bytes >= maxDeliverableBytes) break
     if (!reviewPath(path, reviewFiles) || seen.has(path)) continue
+    if (files.length >= maxFiles || bytes >= maxRevisionBytes) { omitted.push(path); continue }
     let text
     try { text = await readWorkspaceFile(repo, path) }
     catch { continue }
-    if (!reviewText(text)) continue
+    if (!plainText(text)) continue
     const size = Buffer.byteLength(text)
-    if (size + bytes > maxDeliverableBytes) continue
+    if (size + bytes > maxRevisionBytes) { omitted.push(path); continue }
     files.push({ path, text })
     bytes += size
   }
-  return assertFiles(files, reviewFiles)
+  return { files: assertFiles(files, reviewFiles), ...(omitted.length && { omitted: { count: omitted.length, paths: omitted.slice(0, 5) } }) }
 }
 
 function buildRevision(revision, { source, note = '', files, output }, reviewFiles) {
@@ -121,8 +135,8 @@ function buildRevision(revision, { source, note = '', files, output }, reviewFil
   }
 }
 
-export function createArtifactReview({ id = 'review_' + randomUUID(), gateId, stageId, gateIndex, files = [], output, reviewFiles }) {
-  return { id, gateId, stageId, gateIndex, ...(reviewFiles && { reviewFiles }),
+export function createArtifactReview({ id = 'review_' + randomUUID(), gateId, stageId, gateIndex, files = [], output, reviewFiles, omitted }) {
+  return { id, gateId, stageId, gateIndex, ...(reviewFiles && { reviewFiles }), ...(omitted && { omitted }),
     versions: [buildRevision(1, { source: 'worker', files, output }, reviewFiles)] }
 }
 
@@ -138,6 +152,8 @@ export function appendArtifactRevision(review, { source, note, files, revision, 
     const byPath = new Map(latest.files.map(({ path, text }) => [path, text]))
     for (const { path, text } of edits) {
       if (!byPath.has(path)) throw failure(422, 'Only existing review files can be edited')
+      // An OpenSpec document that was valid must stay valid.
+      if (!specProblem(path, byPath.get(path))) assertSpecContent({ path, text })
       byPath.set(path, text)
     }
     files = [...byPath].map(([path, text]) => ({ path, text }))
@@ -171,6 +187,6 @@ export function readArtifactReview(review, { revision, canEdit = false, canReque
   if (!selected) throw failure(404, 'Review revision not found')
   return {
     ...summary, revision: selected.revision, files: selected.files.map(({ path, text }) => ({ path, text })),
-    output: selected.output,
+    output: selected.output, omitted: review.omitted,
   }
 }

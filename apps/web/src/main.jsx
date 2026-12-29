@@ -18,7 +18,6 @@ import "./style.css";
 import BlueprintView from "./BlueprintView";
 import { Improvements, Metrics, Projects, ProjectPicker, RevisionHistory, Workers, projectMatches, projectOptions } from "./Operations";
 import ArtifactReview, { DeliverablePreview } from "./ArtifactReview";
-import { gateChoice } from "./gate-choice";
 import { request, threadPath, patchUrl, failedPatchUrl } from "./client";
 
 const pages = [
@@ -621,12 +620,25 @@ function AnsweredInputs({ answers = [], workerName }) {
 }
 
 // Answers and operator messages at one place in the conversation, oldest first.
+const noteHints = {
+  workers: "The next workers read this note, also when you approve.",
+  stage: "Approve keeps this note with this stage, because its workspace is private.",
+  none: "This is the last step, so Approve keeps this note with your decision.",
+};
+
+function DirectionStatus({ direction, thread }) {
+  return direction && <>
+    {!direction.received && !(direction.gateId && direction.stages) && <small>{running(thread) ? "The next worker reads this message." : thread.status === "completed" ? "The run ended before a worker read this message." : "No worker has read this message yet."}</small>}
+    {direction.received && direction.gateId && <small>A worker received this note.</small>}
+    {direction.stages && <small>Only this stage reads the message, because its workspace is private.</small>}
+  </>;
+}
+
 function StageNotes({ notes = [], thread, workerName }) {
   return notes.map(({ answer, direction }) => answer
     ? <AnsweredInputs key={answer.time + answer.stageId} answers={[answer]} workerName={workerName}/>
     : <Message key={direction.id} name="You" time={direction.time}><div className="user-text">{direction.text}</div>
-      {!direction.received && <small>{running(thread) ? "The next worker reads this message." : thread.status === "completed" ? "The run ended before a worker read this message." : "No worker has read this message yet."}</small>}
-      {direction.stages && <small>Only this stage reads the message, because its workspace is private.</small>}
+      <DirectionStatus direction={direction} thread={thread}/>
     </Message>);
 }
 
@@ -706,8 +718,6 @@ function ThreadDetail({ thread, factory, busy, act, open }) {
   const workerName = (id) => factory.workers.find((item) => item.id === id)?.name || id;
   const stage = blueprint?.stages.find((item) => item.id === thread.stageId);
   const rework = reworkOf(thread.outputs, blueprint?.stages);
-  const choice = gateChoice({ rejectTo: stage?.rejectTo, canRequestChanges: review?.canRequestChanges, note });
-  const tone = (name) => choice.primary === name ? "primary" : "secondary";
   const notes = notesByOutput(thread);
   const questions = questionsIn(thread.outputs);
   useEffect(() => {
@@ -752,7 +762,8 @@ function ThreadDetail({ thread, factory, busy, act, open }) {
             {thread.messages?.[index - 1] && <Message name="You" time={thread.messages[index - 1].time}><div className="user-text">{thread.messages[index - 1].text}</div></Message>}
             <StageNotes notes={notes.get(index)} thread={thread} workerName={workerName}/>
             <Message worker={output.worker} name={workerName(output.worker)}><RichText>{typedMarkdown(output.text, questions)}</RichText></Message>
-            {output.decisions?.map((decision) => <div className="decision-record" key={decision.gateId}><Diamond size={14}/><span>{decision.approved ? "Approved" : blueprint?.stages.find(({ id }) => id === output.stageId)?.rejectTo ? "Returned for rework" : "Rejected"}{decision.response && " · " + decision.response}</span></div>)}
+            {output.decisions?.map((decision) => <div className="decision-record" key={decision.gateId}><Diamond size={14}/><span>{decision.approved ? "Approved" : blueprint?.stages.find(({ id }) => id === output.stageId)?.rejectTo ? "Returned for rework" : "Rejected"}{decision.response && " · " + decision.response}
+              <DirectionStatus thread={thread} direction={thread.directions?.find(({ gateId, turn }) => gateId === decision.gateId && turn === index + 1)}/></span></div>)}
           </React.Fragment>)}
           {thread.conversational && thread.messages?.length > 0 && thread.messages.length >= thread.outputs.length &&
             <Message name="You" time={thread.messages.at(-1).time}><div className="user-text">{thread.messages.at(-1).text}</div></Message>}
@@ -791,14 +802,13 @@ function ThreadDetail({ thread, factory, busy, act, open }) {
             </div>
             {Object.entries(thread.pendingWriteback ?? {}).filter(([, pending]) => pending.stageId === thread.stageId)
               .map(([id]) => <WritebackChanges key={id} path={path} id={id}/>)}
-            <label><span className="sr-only">Approval note</span><textarea placeholder={stage?.rejectTo ? "Explain what needs to change before returning this work" : review?.canRequestChanges ? "Describe what the worker should change" : "Add a decision note (optional)"} value={note} onChange={(event) => setNote(event.target.value)} maxLength={4000} rows={2}/></label>
-            {choice.hint ? <small role="status">{choice.hint}</small>
-              : review?.canRequestChanges && <small>Add a note describing what the worker should revise.</small>}
+            <label><span className="sr-only">Approval note</span><textarea placeholder={stage?.rejectTo ? "Explain what needs to change before returning this work" : "Add a decision note (optional)"} value={note} onChange={(event) => setNote(event.target.value)} maxLength={4000} rows={2}/></label>
+            <small>{noteHints[thread.noteReaders]}{review?.canRequestChanges && " To have this worker revise the draft, choose Request changes."}</small>
             <div className="gate-actions">
-              <button className={tone("reject")} disabled={busy || review?.pending || (stage?.rejectTo && !note.trim())}
+              <button className="secondary" disabled={busy || review?.pending || (stage?.rejectTo && !note.trim())}
                 onClick={() => decide("reject")}>{stage?.rejectTo ? "Return for rework" : "Reject"}</button>
-              {review?.canRequestChanges && <button className={tone("request")} disabled={busy || !note.trim()} onClick={requestChanges}>Request changes</button>}
-              <button className={tone("approve")} disabled={busy || review?.pending || !choice.approve} onClick={() => decide("approve")}><Check size={16}/> Approve</button>
+              {review?.canRequestChanges && <button className="secondary" disabled={busy || !note.trim()} onClick={requestChanges}>Request changes</button>}
+              <button className="primary" disabled={busy || review?.pending} onClick={() => decide("approve")}><Check size={16}/> Approve</button>
             </div>
           </section>}
         </div>}
