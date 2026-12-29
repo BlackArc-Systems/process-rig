@@ -73,6 +73,12 @@ function checkComposioBindings(bindings, stages, workers) {
   }
 }
 
+// The program that runs a worker's conversation. Without a setting it is ProcessRig's own loop.
+function readEngine(value, file) {
+  if (value !== undefined && !['pi', 'processrig'].includes(value)) throw new Error(file + ': x-blackarc.engine must be pi or processrig');
+  return value;
+}
+
 export async function loadFactory(root, { sharedSources, pins } = {}) {
   const directory = await realpath(root);
   const ajv = await (validators ??= loadValidators());
@@ -180,8 +186,9 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
     throw new Error('factory.yaml: x-blackarc.systemPrompt must contain 1 to 24,000 characters');
   }
   const workspaceTools = ['list_files', 'search_files', 'read_file', 'write_file', 'delete_file', 'verify'];
+  const engine = readEngine(extension.engine, 'factory.yaml');
   const runnerTools = normalizeRunnerTools(extension.runnerTools);
-  const allowedTools = [...workspaceTools, 'read_diff', ...webToolNames, ...workspaceToolNames, ...runnerTools.map(({ name }) => name)];
+  const allowedTools = [...workspaceTools, 'edit_file', 'bash', 'read_diff', ...webToolNames, ...workspaceToolNames, ...runnerTools.map(({ name }) => name)];
   const workspaces = await compileWorkspaces(extension.workspaces, { read, parseYaml });
   if (extension.githubDelivery !== undefined && !['manual', 'automatic'].includes(extension.githubDelivery)) {
     throw new Error('factory.yaml: x-blackarc.githubDelivery must be manual or automatic');
@@ -255,6 +262,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
     if (timeoutMinutes !== undefined && !validTimeoutMinutes(timeoutMinutes)) {
       throw new Error(file + ': x-blackarc.timeoutMinutes must be 0 (no limit) or a whole number of minutes up to ' + maxTimeoutMinutes);
     }
+    const workerEngine = readEngine(data['x-blackarc']?.engine, file);
     const workerTools = data['x-blackarc']?.tools;
     const workerSkills = data['x-blackarc']?.skills;
     const commands = data['x-blackarc']?.commands;
@@ -291,7 +299,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
     workers.push({
       id, name: data['x-blackarc']?.displayName ?? id, role: data.workerRole ?? 'custom',
       description: data.description ?? '', prompt, ...settings,
-      automationLevel, ...(timeoutMinutes !== undefined && { timeoutMinutes }), provider, tools: workerTools ?? (localTools.length ? localTools.map(({ name }) => name) : undefined), localTools,
+      automationLevel, ...(timeoutMinutes !== undefined && { timeoutMinutes }), ...(workerEngine && { engine: workerEngine }), provider, tools: workerTools ?? (localTools.length ? localTools.map(({ name }) => name) : undefined), localTools,
       commands, ...(stack ? { stack } : {}),
       skills: skillList.filter((skill) => !workerSkills || workerSkills.some((value) => selects(skill, value))),
       runner, networkPolicy: normalizeNetwork(data.networkPolicy), secretNames: data.secrets ?? defaults.secrets ?? governance.secretNames,
@@ -560,7 +568,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
     .update(behaviorDigests.length ? JSON.stringify(behaviorDigests) : '')
     .digest('hex');
   governance.workerPolicies = workers.map(({ id, runner, networkPolicy, secretNames, hooks, tools }) => ({ id, runner, networkPolicy, secretNames, hooks, tools }));
-  return { name: manifest.name, version: manifest.schemaVersion, digest, blueprints, workers, skills, tools: toolIds, runnerTools,
+  return { name: manifest.name, version: manifest.schemaVersion, digest, blueprints, workers, skills, tools: toolIds, ...(engine && { engine }), runnerTools,
     projects, workspaces, repositories: repositories.entries, composio, mcp, customTools, automations, systemPrompt, governance, runners, webhooks, scorers, suites, imports,
     dynamicWorkers: !blueprint, evaluationDefaults: { model: manifest.scorerDefaults?.model }, githubDelivery: extension.githubDelivery };
 }

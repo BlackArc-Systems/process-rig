@@ -1,4 +1,4 @@
-import { packWorkspace, runOnCopy } from './container.mjs'
+import { packWorkspace, runnerShape, runOnCopy } from './container.mjs'
 
 const outputLimit = 128 * 1024
 // Full test suites and builds of large projects can take hours. Canceling the run stops a check at once.
@@ -8,12 +8,9 @@ export const checkTimeLimitMs = 24 * 60 * 60_000
 const script = 'mkdir /work/snapshot && cd /work/snapshot && tar -xf - --no-same-owner --no-same-permissions && exec /bin/sh -ec "$1\nexec /bin/sh -c \\"\\$1\\"" processrig "$2"'
 
 export async function runCheck({ archive, prefix, image, command, runner, signal }) {
-  const arch = runner?.platform.arch
   const result = await runOnCopy({
     archive, prefix, image, script, args: [runner?.setupCommands.join('\n') ?? '', command], signal,
-    memory: runner?.instanceShape ? runner.instanceShape.memoryGb + 'g' : undefined,
-    cpus: runner?.instanceShape?.vcpus,
-    platform: arch ? ['--platform', 'linux/' + (arch === 'aarch64' ? 'arm64' : 'amd64')] : [],
+    ...runnerShape(runner),
     timeout: checkTimeLimitMs, maxOutput: outputLimit, keepEnd: true,
   }).catch((error) => {
     signal.throwIfAborted()

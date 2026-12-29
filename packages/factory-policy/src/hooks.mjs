@@ -62,6 +62,10 @@ export async function loadHookPolicies(sources, readRepository, diagnostic) {
   return policies
 }
 
+// The folders and files that the rules keep a worker from reading.
+export const hiddenPaths = (policies) => (policies ?? []).flatMap(({ rules }) => rules)
+  .filter(({ tool, pathPrefix, effect }) => tool === 'read_file' && pathPrefix && effect !== 'allow').map(({ pathPrefix }) => pathPrefix)
+
 export function checkHookPolicies(policies, tool, path) {
   let denied = false
   let stop = false

@@ -119,6 +119,7 @@ For gateways such as OpenRouter, LiteLLM, or Groq, use `openai` with the gateway
 | `models` | Optional |
 | `defaultModel` | Optional |
 | `maxOutputTokens` | Optional |
+| `contextWindow` | Optional. The most tokens the models of this profile can hold, 200000 without a value. A worker on Pi summarizes its conversation at three quarters of it, so set it for a local model with a smaller window. |
 | `tokenField` | Chat Completions profiles can set this to `max_tokens` or `max_completion_tokens` for endpoint compatibility. |
 | `thinking` | Optional. `true` or `false` for Chat Completions profiles on a server such as vLLM. It sends `chat_template_kwargs.enable_thinking`. Leave it out for endpoints that do not accept that field. |
 
@@ -250,6 +251,7 @@ Store tokens and model keys in the process environment, a local `.env` file, or 
 | `BSF_WORKSPACES` | JSON object mapping persistent workspace IDs to a folder, include globs, a write ceiling and history. See [Persistent workspaces](workspaces.md) | `{}` |
 | `BSF_CONCURRENCY` | Maximum concurrent worker stages, from 1 to 16 | `2` |
 | `BSF_PARALLELISM` | Maximum concurrent branches within a parallel scope, from 1 to 8 | `3` |
+| `BSF_WORKER_ENGINE` | `pi` runs every worker on Pi. A factory's or worker's `x-blackarc.engine` overrides it | Unset (ProcessRig's own loop) |
 | `BSF_WORKER_TIMEOUT_MINUTES` | Default time limit for a worker stage, in whole minutes up to 10080. `0` or unset means no limit. A worker's or stage's `x-blackarc.timeoutMinutes` overrides it | Unset (no limit) |
 | `BSF_TOKEN` | Shared operator token, at least 24 characters when configured | Unset |
 | `BSF_SECURE_COOKIE` | Set to `true` when serving the workspace over HTTPS | `false` |

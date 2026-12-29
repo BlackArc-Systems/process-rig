@@ -26,7 +26,7 @@ export function packFiles(directory, entries, options = []) {
   return archive
 }
 
-export const packWorkspace = (repo) => packFiles(repo, ['.'], ['--exclude=.git'])
+export const packWorkspace = (repo, options = []) => packFiles(repo, ['.'], ['--exclude=.git', ...options])
 
 // /work is a disk volume that Docker removes with the container. A new volume belongs to root, so open it to the container user.
 async function openWork(name, signal) {
@@ -44,21 +44,35 @@ async function openWork(name, signal) {
   }
 }
 
+// The size and processor type of a factory runner.
+export function runnerShape(runner) {
+  const arch = runner?.platform.arch
+  return {
+    memory: runner?.instanceShape ? runner.instanceShape.memoryGb + 'g' : undefined,
+    cpus: runner?.instanceShape?.vcpus,
+    platform: arch ? ['--platform', 'linux/' + (arch === 'aarch64' ? 'arm64' : 'amd64')] : [],
+  }
+}
+
+export async function createLocked({ name, image, memory = '768m', cpus = 2, platform = [], env = {}, script, args = [], signal }) {
+  await execute('docker', ['create', '--interactive', '--name', name, '--rm', '--pull', 'never', '--network', 'none',
+    '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+    '--user', '65534:65534', '--pids-limit', String(maxProcesses), '--memory', memory, '--cpus', String(cpus), ...platform,
+    '--mount', 'type=volume,dst=/work', '--tmpfs', '/tmp:rw,nosuid,nodev,size=128m,mode=1777',
+    ...Object.entries({ HOME: '/tmp', ...env }).flatMap(([key, value]) => ['--env', key + '=' + value]),
+    '--workdir', '/work', '--entrypoint', '/bin/sh', image, '-c', script, 'processrig', ...args], { signal, timeout: 60_000 })
+  await openWork(name, signal)
+}
+
 // `script` reads the tar on stdin. The time limit starts when the last byte is in, so a large copy does not use it up.
 // Returns { code, stdout, stderr }. Throws when the copy fails, the time or output limit is reached, or the signal aborts.
 // With keepEnd, output over the limit loses its start instead, because a test run reports its failures at the end.
-export async function runOnCopy({ archive, prefix, image, memory = '768m', cpus = 2, platform = [], env = {}, script, args = [], signal, timeout, maxOutput, keepEnd = false }) {
+export async function runOnCopy({ archive, prefix, image, memory, cpus, platform, env, script, args, signal, timeout, maxOutput, keepEnd = false }) {
   const name = prefix + '-' + randomUUID()
   let sourceError
   archive.on('error', (error) => { sourceError ??= error })
   try {
-    await execute('docker', ['create', '--interactive', '--name', name, '--rm', '--pull', 'never', '--network', 'none',
-      '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
-      '--user', '65534:65534', '--pids-limit', String(maxProcesses), '--memory', memory, '--cpus', String(cpus), ...platform,
-      '--mount', 'type=volume,dst=/work', '--tmpfs', '/tmp:rw,nosuid,nodev,size=128m,mode=1777',
-      ...Object.entries({ HOME: '/tmp', ...env }).flatMap(([key, value]) => ['--env', key + '=' + value]),
-      '--workdir', '/work', '--entrypoint', '/bin/sh', image, '-c', script, 'processrig', ...args], { signal, timeout: 60_000 })
-    await openWork(name, signal)
+    await createLocked({ name, image, memory, cpus, platform, env, script, args, signal })
     if (sourceError) throw sourceError
     return await new Promise((done, fail) => {
       const child = spawn('docker', ['start', '--attach', '--interactive', name], { signal, killSignal: 'SIGKILL' })

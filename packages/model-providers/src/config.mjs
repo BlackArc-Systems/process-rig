@@ -61,6 +61,10 @@ export function readModels(env) {
     if (!Number.isInteger(maxOutputTokens) || maxOutputTokens < 256 || maxOutputTokens > 131072) {
       throw new Error('Invalid maxOutputTokens for model provider ' + id)
     }
+    const { contextWindow } = input
+    if (contextWindow !== undefined && (!Number.isInteger(contextWindow) || contextWindow < 8_192 || contextWindow > 10_000_000)) {
+      throw new Error('Invalid contextWindow for model provider ' + id)
+    }
     if (input.tokenField !== undefined && (input.type !== 'openai' || !['max_tokens', 'max_completion_tokens'].includes(input.tokenField))) {
       throw new Error('Invalid tokenField for model provider ' + id)
     }
@@ -75,7 +79,7 @@ export function readModels(env) {
     profiles.set(id, {
       id, type: input.type, label: input.label?.trim() ?? id, baseUrl, apiKey,
       configured: !keyEnv || Boolean(env[keyEnv]), models: [...new Set([...(input.defaultModel ? [input.defaultModel] : []), ...models])],
-      defaultModel: input.defaultModel, maxOutputTokens, tokenField, thinking: input.thinking,
+      defaultModel: input.defaultModel, maxOutputTokens, ...(contextWindow && { contextWindow }), tokenField, thinking: input.thinking,
     })
   }
   if (env.BSF_MODEL_BASE_URL) {

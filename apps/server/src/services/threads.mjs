@@ -429,7 +429,7 @@ export function createThreads(config, factories, store) {
       if (thread.mode === 'model' && !modelConfig) throw new Error('Restore the original model provider or start a new thread.')
       function trace(type, data, stageId = thread.stageId, worker = null) {
         if (signal.aborted) return
-        const label = { model: 'Model request', routing: 'Routing decision' }[type] ?? data.name
+        const label = { model: 'Model request', routing: 'Routing decision', compaction: 'Conversation summary' }[type] ?? data.name
         save(thread, type + '.finished', label + (data.ok ? ' completed' : ' failed'), { ...data, stageId, worker })
       }
       const settle = (state) => settleState(thread.definition, thread.blueprintId, state, (decision) => judgeWorkflow({

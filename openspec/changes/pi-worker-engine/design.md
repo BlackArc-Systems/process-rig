@@ -18,6 +18,8 @@ A trial on 2026-12-28 ran the coding-workflow factory's `principled-coder` throu
 
 ## Decisions
 
+As built, ProcessRig runs every tool and Pi runs the conversation. Both engines share one `runTool`, so decisions 4 to 7 hold without Pi's own file tools or `beforeToolCall`: the file tools keep their checked access to the workspace, and only `bash` uses the container's copy.
+
 1. **The factory is the only source.** Supply a `ResourceLoader` that returns the compiled system prompt and skills and nothing else. No `AGENTS.md`, `.pi` folder, user settings, extension, theme or default prompt is read. Settings and sessions are in memory. A test puts an `AGENTS.md`, `CLAUDE.md` and `.pi/` in the project and checks that no text from them reaches the model. Pi 1.12.0 still adds a `<model>` and a `<cwd>` block, with the host path, to a supplied prompt. Remove both in the model provider, and test that the prompt sent equals the compiled prompt.
 2. **Tools are listed, never assumed.** Pass exactly the tools the factory and the worker allow. A tool that is not listed does not exist for that worker.
 3. **Keep the factory's tool names.** `list_files`, `search_files`, `read_file`, `write_file`, `delete_file`, `verify` and `read_diff` keep working in `tools:`. Hook rules, protected paths and the Studio picker use these names. Add two: `edit_file` and `bash`.

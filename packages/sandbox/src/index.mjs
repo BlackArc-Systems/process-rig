@@ -266,6 +266,16 @@ export async function useWorkspaceTool(repo, name, args, canWrite) {
     return size > maxFile || args.offset !== undefined || args.limit !== undefined ? JSON.stringify(textPart(text, args.offset, args.limit)) : text
   }
   if (!canWrite) throw new Error('This worker has read-only workspace access')
+  if (name === 'edit_file') {
+    if (!Array.isArray(args.edits) || !args.edits.length || args.edits.some((edit) => typeof edit?.oldText !== 'string' || !edit.oldText || typeof edit.newText !== 'string')) {
+      throw new Error('edits is a list of oldText and newText')
+    }
+    const { bytes } = await readSource(repo, parts)
+    let content = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+    for (const { oldText } of args.edits) replaceOnce(content, oldText, '')
+    for (const { oldText, newText } of args.edits) content = replaceOnce(content, oldText, newText)
+    return useWorkspaceTool(repo, 'write_file', { path: args.path, content }, canWrite)
+  }
   if (name === 'write_file') {
     if (typeof args.content !== 'string') throw new Error('Expected UTF-8 content')
     let content = args.content
