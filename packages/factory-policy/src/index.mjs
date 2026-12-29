@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { isIP } from 'node:net'
+import { maxInstanceShape } from '../../behaviors/src/manifest.mjs'
 
 const imagePattern = /^[a-zA-Z0-9][a-zA-Z0-9/_.:@-]{0,254}$/
 export const componentName = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,59}$/
@@ -53,7 +54,7 @@ export function runnerUnavailable(runner, config) {
   if (runner.platform.os !== 'linux' || runner.capabilities?.computerUse || runner.platform.linux?.registryCredentialSecretName) {
     return 'This runner requires an unavailable platform, registry credential, or computer-use capability.'
   }
-  if ((runner.instanceShape?.vcpus ?? 0) > 16 || (runner.instanceShape?.memoryGb ?? 0) > 32) {
+  if ((runner.instanceShape?.vcpus ?? 0) > maxInstanceShape.vcpus || (runner.instanceShape?.memoryGb ?? 0) > maxInstanceShape.memoryGb) {
     return 'This runner exceeds the local verification size limit.'
   }
   if (!config.runnerImages?.has(runner.platform.linux.dockerImage) && config.runnerImage !== runner.platform.linux.dockerImage) {

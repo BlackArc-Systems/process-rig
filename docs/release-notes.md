@@ -20,6 +20,7 @@ What changed in each release, newest first.
 - **Workers on Pi.** Pi runs every worker in every factory. Long conversations are summarized instead of failing. ProcessRig still runs every tool under the factory's rules.
 - **A shell for workers.** `bash` runs commands in a locked container that lasts for the stage, and `edit_file` changes several pieces of a file at once. Both must be listed in `tools`.
 - **A Jira filter for each automation.** `x-blackarc.jql` lets several factories share one Jira connection and take different cards.
+- **Bigger code steps.** A behavior can ask for more processors and memory with `instanceShape`, for full test suites.
 - **Checks can take hours.** A check has a day instead of two minutes, and a behavior can set `timeoutSeconds` up to a day.
 - **Files of any size.** A worker reads a large file in parts, and `write_file` with `replaces` changes one piece of it and leaves the rest. Files over 128 KiB used to fail.
 - **Search.** `search_files` finds exact text in the whole repository, so a worker does not open folders one by one. Add it to a worker's `tools` list when the worker has one.

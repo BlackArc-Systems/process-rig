@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { compileSchema, schemaErrors } from '../../behaviors/src/manifest.mjs'
 import { applyOps, formatOf, openState } from '../../workspaces/src/state.mjs'
-import { packFiles, runOnCopy } from './container.mjs'
+import { packFiles, runOnCopy, runnerShape } from './container.mjs'
 import { globPattern } from '../../workspaces/src/index.mjs'
 
 const execute = promisify(execFile)
@@ -118,7 +118,7 @@ async function runInDocker(behavior, job, phase, image, signal) {
   const script = 'set -e; mkdir /work/job; cd /work/job; tar -xf - --no-same-owner --no-same-permissions; mkdir -p out/files out/mounts; cd behavior; ' +
     'set +e; "$@" 1>&2; code=$?; cd /work/job; tar -cf - out; exit $code'
   const { code, stdout, stderr } = await runOnCopy({
-    archive, prefix: 'processrig-behavior', image, script, args: command(behavior, phase), signal,
+    archive, prefix: 'processrig-behavior', image, ...runnerShape(behavior), script, args: command(behavior, phase), signal,
     env: { ...scriptEnv(phase), BEHAVIOR_IN: '/work/job/in', BEHAVIOR_OUT: '/work/job/out',
       BEHAVIOR_WORKSPACE: '/work/job/workspace', BEHAVIOR_MOUNTS: '/work/job/mounts' },
     timeout: behavior.timeoutSeconds * 1000 + 15_000, maxOutput: resultLimit,
