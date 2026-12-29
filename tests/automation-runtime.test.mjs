@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { nextSchedule, normalizeSchedules, scheduleSlot } from '../packages/automation/src/index.mjs'
+import { nextSchedule, normalizePoll, normalizeSchedules, scheduleSlot } from '../packages/automation/src/index.mjs'
 import { readConfig } from '../apps/server/src/config.mjs'
 import { startServer } from '../apps/server/src/index.mjs'
 
@@ -73,4 +73,51 @@ test('tool schedules create one thread per event across repeated polls and proce
   assert.equal(second.created, 0)
   assert.equal((await call('/threads?factory=scheduled')).payload.threads.length, 1)
   assert.ok(sourceRequests >= 2)
+})
+
+test('two automations share one Jira connection, each with its own filter', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'processrig-jira-filter-'))
+  const asked = []
+  const jira = createServer(async (request, response) => {
+    let body = ''
+    for await (const chunk of request) body += chunk
+    const { jql } = JSON.parse(body)
+    asked.push(jql)
+    const small = jql.includes('factory-small')
+    response.writeHead(200, { 'Content-Type': 'application/json' })
+    response.end(JSON.stringify({ isLast: true, issues: [{ id: small ? '2' : '1', key: small ? 'LAB-2' : 'LAB-1', fields: { summary: small ? 'Small card' : 'Large card' } }] }))
+  })
+  let runtime
+  t.after(async () => {
+    await runtime?.close()
+    await new Promise((resolve) => jira.close(resolve))
+    await rm(folder, { recursive: true, force: true })
+  })
+  await new Promise((resolve) => jira.listen(0, '127.0.0.1', resolve))
+  runtime = await startServer(readConfig({ BSF_DATA_DIR: folder, BSF_PORT: '0', BSF_EVENT_SOURCES: JSON.stringify({
+    cards: { type: 'jira', url: 'http://127.0.0.1:' + jira.address().port, jql: 'labels = factory' } }) }))
+  const origin = 'http://127.0.0.1:' + runtime.server.address().port + '/api/v1'
+  const call = async (path, body, method = body ? 'POST' : 'GET') => {
+    const response = await fetch(origin + path, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })
+    return { status: response.status, payload: await response.json() }
+  }
+  assert.equal((await call('/factories', { id: 'filters', name: 'Filters', template: 'aldc' })).status, 201)
+  const { payload: source } = await call('/factories/filters/source')
+  const automation = (extra) => '---\ndisplayName: Cards\ntriggers:\n  - {provider: schedule, event: cron_fired, schedule: {cron: "0 */6 * * *"}}\n' +
+    'x-blackarc:\n  blueprintId: folio\n  eventSource: cards\n' + extra + '---\nWork on this card.\n'
+  source.files['automations/large/automation.md'] = automation('')
+  source.files['automations/small/automation.md'] = automation('  jql: labels = "factory-small"\n')
+  const saved = await call('/factories/filters/source', source, 'PUT')
+  assert.equal(saved.status, 200, JSON.stringify(saved.payload))
+  for (const id of ['large', 'small']) assert.equal((await call('/factories/filters/automations/' + id + '/run', {})).payload.created, 1)
+  assert.deepEqual(asked, ['labels = factory', 'labels = "factory-small"'])
+  const { payload: { threads } } = await call('/threads?factory=filters')
+  assert.deepEqual(threads.map(({ title }) => title).sort(), ['Large card', 'Small card'])
+})
+
+test('a Jira filter on an automation is bounded text and needs an event source', () => {
+  assert.deepEqual(normalizePoll({ eventSource: 'cards', jql: ' labels = x ' }), { source: 'cards', jql: 'labels = x' })
+  for (const extension of [{ jql: 'labels = x' }, { eventSource: 'cards', jql: '  ' }, { eventSource: 'cards', jql: 4 }, { eventSource: 'cards', jql: 'x'.repeat(4001) }]) {
+    assert.throws(() => normalizePoll(extension), /Jira filter/)
+  }
 })
