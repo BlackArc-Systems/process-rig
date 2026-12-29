@@ -15,6 +15,7 @@ const secretName = /^[A-Z_][A-Z0-9_]{0,79}$/
 const toolName = /^[a-z][a-z0-9_]{0,47}$/
 const fileLimit = 256 * 1024
 const totalLimit = 1024 * 1024
+const maxTimeoutSeconds = 86_400 // one day
 const known = new Set(['id', 'version', 'description', 'guidance', 'runner', 'entry', 'timeoutSeconds', 'workspace',
   'inputs', 'outputs', 'files', 'connections', 'secrets', 'effects', 'mounts'])
 export const mountName = /^[a-z][a-z0-9_-]{0,31}$/
@@ -115,7 +116,7 @@ export async function readBehavior(tree, { label, sourceCommit } = {}) {
   if (!Array.isArray(data.entry) || !data.entry.length || data.entry.length > 16 ||
       data.entry.some((part) => typeof part !== 'string' || !part || part.length > 200 || /[\0\n]/.test(part))) fail('entry must be a command list')
   const timeoutSeconds = data.timeoutSeconds ?? 60
-  if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 600) fail('timeoutSeconds must be 1 to 600')
+  if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > maxTimeoutSeconds) fail('timeoutSeconds must be 1 to ' + maxTimeoutSeconds)
   const workspace = data.workspace ?? 'none'
   if (!['none', 'read'].includes(workspace)) fail('workspace must be none or read')
   const effects = data.effects ?? 'none'

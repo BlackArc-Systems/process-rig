@@ -36,7 +36,7 @@ guidance:
   notes: Money is in minor units. Never pass floats.
 runner: behaviors-python      # a named runner; its image must be approved on the host
 entry: [python3, run.py]
-timeoutSeconds: 60
+timeoutSeconds: 60            # up to 86400 (one day), for steps that run a full build or test suite
 workspace: none               # none | read (read adds a copy of the run's workspace)
 inputs: { type: object, ... } # JSON Schema
 outputs: { type: object, ... }

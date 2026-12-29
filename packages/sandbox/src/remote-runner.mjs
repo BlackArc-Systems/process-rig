@@ -1,8 +1,11 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { createServer, request as httpRequest } from 'node:http'
+import { request as httpsRequest } from 'node:https'
+import { pipeline } from 'node:stream/promises'
 import { pathToFileURL } from 'node:url'
 import { packWorkspace } from './container.mjs'
-import { runCheck } from './runner.mjs'
+import { checkTimeLimitMs, runCheck } from './runner.mjs'
 
 const outputLimit = 128 * 1024
 const loopback = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
@@ -30,10 +33,10 @@ export async function verifyRemotely(repo, config, command, signal) {
   const archive = packWorkspace(repo)
   let copyError
   archive.on('error', (error) => { copyError = error })
-  // The check has 150 seconds from the end of the upload, however long the upload takes.
+  // The time limit starts at the end of the upload, however long the upload takes. The extra minute lets the runner report its own limit first.
   const late = new AbortController()
   let timer
-  archive.on('end', () => { timer = setTimeout(() => late.abort(new Error('The remote check reached its time limit')), 150_000) })
+  archive.on('end', () => { timer = setTimeout(() => late.abort(new Error('The remote check reached its time limit')), checkTimeLimitMs + 60_000) })
   try {
     return await requestCheck(archive, config, command, AbortSignal.any([signal, late.signal]))
   } catch (error) {
@@ -44,23 +47,29 @@ export async function verifyRemotely(repo, config, command, signal) {
   }
 }
 
+// fetch gives up after five minutes without an answer, and the runner answers only when the check ends.
 async function requestCheck(archive, config, command, signal) {
-  const response = await fetch(config.url, {
-    method: 'POST', redirect: 'error', duplex: 'half', signal,
+  const send = config.url.startsWith('https:') ? httpsRequest : httpRequest
+  const request = send(config.url, {
+    method: 'POST', signal, agent: false,
     headers: {
       Authorization: 'Bearer ' + config.token,
       'Content-Type': 'application/x-tar',
       'X-BlackArc-Command': Buffer.from(command).toString('base64url'),
     },
-    body: archive,
   })
-  if (!response.ok) {
-    await response.body?.cancel()
-    throw new Error('Remote verification runner returned HTTP ' + response.status)
+  request.setSocketKeepAlive(true, 30_000)
+  const answered = once(request, 'response')
+  // The runner can refuse before it has read the whole project, so a broken upload only counts when no answer comes.
+  pipeline(archive, request).catch(() => {})
+  const [response] = await answered.catch((error) => { signal.throwIfAborted(); throw error })
+  if (response.statusCode !== 200) {
+    response.destroy()
+    throw new Error('Remote verification runner returned HTTP ' + response.statusCode)
   }
   const chunks = []
   let bytes = 0
-  for await (const chunk of response.body) {
+  for await (const chunk of response) {
     bytes += chunk.byteLength
     if (bytes > outputLimit * 2) throw new Error('Remote verification output exceeded its limit')
     chunks.push(chunk)
