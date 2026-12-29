@@ -44,9 +44,9 @@ async function openWork(name, signal) {
   }
 }
 
-// The size and processor type of a factory runner.
+// The size and processor type a factory runner or a behavior asks for.
 export function runnerShape(runner) {
-  const arch = runner?.platform.arch
+  const arch = runner?.platform?.arch
   return {
     memory: runner?.instanceShape ? runner.instanceShape.memoryGb + 'g' : undefined,
     cpus: runner?.instanceShape?.vcpus,

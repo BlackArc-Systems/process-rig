@@ -37,6 +37,7 @@ guidance:
 runner: behaviors-python      # a named runner; its image must be approved on the host
 entry: [python3, run.py]
 timeoutSeconds: 60            # up to 86400 (one day), for steps that run a full build or test suite
+instanceShape: { vcpus: 2, memoryGb: 2 }  # optional, up to 16 and 32; the default is 2 processors and 768 MB
 workspace: none               # none | read (read adds a copy of the run's workspace)
 inputs: { type: object, ... } # JSON Schema
 outputs: { type: object, ... }
