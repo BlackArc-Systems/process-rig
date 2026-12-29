@@ -16,7 +16,8 @@ const toolName = /^[a-z][a-z0-9_]{0,47}$/
 const fileLimit = 256 * 1024
 const totalLimit = 1024 * 1024
 const maxTimeoutSeconds = 86_400 // one day
-const known = new Set(['id', 'version', 'description', 'guidance', 'runner', 'entry', 'timeoutSeconds', 'workspace',
+export const maxInstanceShape = { vcpus: 16, memoryGb: 32 }
+const known = new Set(['id', 'version', 'description', 'guidance', 'runner', 'entry', 'timeoutSeconds', 'instanceShape', 'workspace',
   'inputs', 'outputs', 'files', 'connections', 'secrets', 'effects', 'mounts'])
 export const mountName = /^[a-z][a-z0-9_-]{0,31}$/
 
@@ -117,6 +118,11 @@ export async function readBehavior(tree, { label, sourceCommit } = {}) {
       data.entry.some((part) => typeof part !== 'string' || !part || part.length > 200 || /[\0\n]/.test(part))) fail('entry must be a command list')
   const timeoutSeconds = data.timeoutSeconds ?? 60
   if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > maxTimeoutSeconds) fail('timeoutSeconds must be 1 to ' + maxTimeoutSeconds)
+  const { instanceShape } = data
+  if (instanceShape !== undefined && (Object.keys(instanceShape ?? {}).sort().join() !== 'memoryGb,vcpus' ||
+      Object.entries(instanceShape).some(([key, size]) => !Number.isInteger(size) || size < 1 || size > maxInstanceShape[key]))) {
+    fail('instanceShape needs vcpus (1 to ' + maxInstanceShape.vcpus + ') and memoryGb (1 to ' + maxInstanceShape.memoryGb + ')')
+  }
   const workspace = data.workspace ?? 'none'
   if (!['none', 'read'].includes(workspace)) fail('workspace must be none or read')
   const effects = data.effects ?? 'none'
@@ -168,7 +174,7 @@ export async function readBehavior(tree, { label, sourceCommit } = {}) {
   return {
     id: name, version: data.version, major: Number(version[1]), description: data.description.trim(),
     guidance: { when: data.guidance.when.trim(), ...(data.guidance.notes && { notes: data.guidance.notes.trim() }) },
-    runner: data.runner, entry: data.entry, timeoutSeconds, workspace, effects, files, connections, secrets, mounts,
+    runner: data.runner, entry: data.entry, timeoutSeconds, ...(instanceShape && { instanceShape }), workspace, effects, files, connections, secrets, mounts,
     inputs, outputs, fixtures, code, digest: folderDigest(code), source: label, sourceCommit: sourceCommit ?? null,
   }
 }
