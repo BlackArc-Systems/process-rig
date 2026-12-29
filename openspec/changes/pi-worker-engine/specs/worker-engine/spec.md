@@ -31,7 +31,7 @@ ProcessRig SHALL run file and shell tools in a container with no network, no sec
 
 ### Requirement: Same factory features
 
-ProcessRig SHALL run every feature in the parity table on the Pi engine with the same result as the current loop.
+ProcessRig SHALL run every feature in the parity table on Pi with the same result as the loop it replaced.
 
 #### Scenario: Typed result
 

@@ -182,14 +182,13 @@ These keys add code steps, typed data, routing in code, ordered skill stacks, an
 | `x-blackarc.stack` (`use`, `phase`) | worker | Give the worker its exported stack skills in rank order, header first. |
 | `x-blackarc.stackExport` | stack header `SKILL.md` | The file list, layers, and digests that `stack export` wrote. |
 | `x-blackarc.answerInputWith` | `factory.yaml` or worker stage | The worker that answers `request_input`: a worker ID, `{ worker, pauseWhenFlagged }`, or `operator`. The stage value wins. Without it, questions pause the thread. [A worker that answers questions](operations.md#let-a-worker-answer-questions) |
-| `x-blackarc.engine` | `factory.yaml` or worker | What runs a worker's conversation: `pi` or `processrig` (default). The worker value wins. [Workers on Pi](#workers-on-pi) |
 | `x-blackarc.timeoutMinutes` | worker or worker stage | Optional time limit for a worker stage, in whole minutes up to 10080. `0` means no limit. The stage value wins over the worker value, which wins over `BSF_WORKER_TIMEOUT_MINUTES`. With none set, a stage has no time limit. |
 
 ### Workers on Pi
 
-With `x-blackarc.engine: pi`, [Pi](https://github.com/earendil-works/pi) runs the worker: it calls the model, passes on the tool calls, retries a failed model request and summarizes a conversation that grows long. The factory still decides everything else. Pi gets the compiled prompt, skills and tools, and nothing from the project's `AGENTS.md`, `CLAUDE.md` or `.pi` folder. ProcessRig runs every tool, so path rules, hooks, gates, typed results, questions and the trace are the same on both engines.
+[Pi](https://github.com/earendil-works/pi) runs every worker: it calls the model, passes on the tool calls, retries a failed model request and summarizes a conversation that grows long. The factory still decides everything else. Pi gets the compiled prompt, skills and tools, and nothing from the project's `AGENTS.md`, `CLAUDE.md` or `.pi` folder. ProcessRig runs every tool, so its path rules, hooks, gates, typed results, questions and trace apply to every tool call.
 
-Two tools are on only when `x-blackarc.tools` lists them. They work on both engines and need no other setting.
+Two tools are on only when `x-blackarc.tools` lists them.
 
 - `edit_file` changes one or more pieces of a file.
 - `bash` runs a command in a locked container with no network. The container lasts as long as the stage and needs an approved runner image. Changed files come back to the workspace, except files that Git ignores and new links. If one changed file is protected, nothing from that command is kept. A worker that cannot write gets a throwaway copy. Files that a hook keeps the worker from reading are not in the container.

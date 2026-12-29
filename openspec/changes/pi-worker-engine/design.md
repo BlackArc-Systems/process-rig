@@ -18,7 +18,7 @@ A trial on 2026-12-28 ran the coding-workflow factory's `principled-coder` throu
 
 ## Decisions
 
-As built, ProcessRig runs every tool and Pi runs the conversation. Both engines share one `runTool`, so decisions 4 to 7 hold without Pi's own file tools or `beforeToolCall`: the file tools keep their checked access to the workspace, and only `bash` uses the container's copy.
+As built, ProcessRig runs every tool and Pi runs the conversation. There is one `runTool`, so decisions 4 to 7 hold without Pi's own file tools or `beforeToolCall`: the file tools keep their checked access to the workspace, and only `bash` uses the container's copy.
 
 1. **The factory is the only source.** Supply a `ResourceLoader` that returns the compiled system prompt and skills and nothing else. No `AGENTS.md`, `.pi` folder, user settings, extension, theme or default prompt is read. Settings and sessions are in memory. A test puts an `AGENTS.md`, `CLAUDE.md` and `.pi/` in the project and checks that no text from them reaches the model. Pi 1.12.0 still adds a `<model>` and a `<cwd>` block, with the host path, to a supplied prompt. Remove both in the model provider, and test that the prompt sent equals the compiled prompt.
 2. **Tools are listed, never assumed.** Pass exactly the tools the factory and the worker allow. A tool that is not listed does not exist for that worker.
@@ -33,7 +33,7 @@ As built, ProcessRig runs every tool and Pi runs the conversation. Both engines 
 
 ## Parity
 
-Each row has a test that runs on both engines. The Pi engine becomes the default only when all pass.
+The whole test suite passed on both engines before the old loop was removed.
 
 | Factory feature | How Pi gets it |
 | --- | --- |
@@ -60,6 +60,6 @@ Behaviors, gates, routing and delivery do not use a worker loop, so they do not 
 ## Risks / Trade-offs
 
 - **Claude account.** Each turn starts the Claude program again with the whole conversation as text. Pi does not fix that. It is a limit of the connection, so measure it on its own.
-- **Remote runner.** `BSF_RUNNER_URL` only runs a check. A host without local Docker keeps the current loop.
+- **Remote runner.** `BSF_RUNNER_URL` only runs a check. A host without local Docker has no `bash`.
 - **Pi changes fast.** Pin the version, and run the parity tests before each update.
 - **Memory.** One container for each running worker. The concurrency settings already limit how many run.
