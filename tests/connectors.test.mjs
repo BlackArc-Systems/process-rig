@@ -121,3 +121,9 @@ test('Jira enhanced search pages with configured credentials and preserves event
   assert.equal(events[0].prompt, 'Please add a report.')
   assert.doesNotMatch(events[0].context, /fixture-jira-token/)
 })
+
+test('only a Jira source takes a filter from the automation', async () => {
+  const config = readEventSourceConfig({ BSF_EVENT_SOURCES: JSON.stringify({ orders: { type: 'json', url: 'https://example.test/orders' } }) })
+  const never = () => { throw new Error('must not be called') }
+  await assert.rejects(pollEventSource(config, 'orders', undefined, never, 'labels = x'), /Only a Jira event source takes a Jira filter/)
+})

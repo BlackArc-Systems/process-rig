@@ -851,6 +851,14 @@ Give each event a stable ID. To process distinct revisions, set `revisionPath` t
 
 Set `x-blackarc.eventSource` to a registered source ID in a scheduled automation. Each poll creates a thread for each new event or revision returned by that source.
 
+Several automations can share one Jira connection. Set `x-blackarc.jql` in an automation to give it its own filter. It takes the place of the filter saved with the connection, for that automation only.
+
+```yaml
+x-blackarc:
+  eventSource: jira-factory
+  jql: labels = "factory-small" AND statusCategory != Done ORDER BY created ASC
+```
+
 #### Poll a factory-bound tool
 
 An automation can also poll a factory-bound tool using `x-blackarc.poll` with a `kind` of `http`, `mcp`, or `composio`, an exact `tool` identifier, and optional `arguments` and field selectors.

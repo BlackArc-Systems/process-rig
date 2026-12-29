@@ -49,8 +49,11 @@ export function normalizePoll(extension) {
   if (source !== undefined && (typeof source !== 'string' || !/^[a-z][a-z0-9_-]{0,48}$/.test(source))) {
     throw new Error('Invalid event source ID')
   }
-  const poll = extension.poll
-  if (poll === undefined) return { source }
+  const { jql, poll } = extension
+  if (jql !== undefined && (!source || typeof jql !== 'string' || !jql.trim() || jql.length > 4_000)) {
+    throw new Error('A Jira filter (jql) needs an eventSource and up to 4,000 characters of text')
+  }
+  if (poll === undefined) return { source, ...(jql && { jql: jql.trim() }) }
   if (source || !object(poll) || !['http', 'mcp', 'composio'].includes(poll.kind) ||
       typeof poll.tool !== 'string' || !/^[A-Za-z0-9_./:-]{1,160}$/.test(poll.tool) ||
       (poll.arguments !== undefined && !object(poll.arguments))) {

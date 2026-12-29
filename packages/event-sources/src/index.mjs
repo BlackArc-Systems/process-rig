@@ -239,16 +239,18 @@ async function payload(fetchImpl, profile, deadline, body) {
   }
 }
 
-export async function pollEventSource(config, id, signal, fetchImpl = fetch) {
+/** jql replaces the filter saved with a Jira connection, so several automations can share the connection. */
+export async function pollEventSource(config, id, signal, fetchImpl = fetch, jql) {
   const profile = config?.get(id)
   if (!profile) throw new Error('Unknown event source profile')
+  if (jql && profile.type !== 'jira') throw new Error('Only a Jira event source takes a Jira filter')
   const timeout = AbortSignal.timeout(20_000)
   const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout
   const events = new Map()
   let cursor
   for (let page = 0; page < 5; page += 1) {
     const body = profile.type === 'jira' ? {
-      jql: profile.jql,
+      jql: jql ?? profile.jql,
       maxResults: 50,
       fields: ['summary', 'description', 'updated', 'status', 'issuetype'],
       ...(cursor ? { nextPageToken: cursor } : {}),

@@ -173,6 +173,7 @@ export default function AutomationStudio({ factory, hook, onChanged, onRun }) {
         : rule.hooks?.length ? rule.waitForCompletion ? "Required hook" : "Background hook" : "On demand" : "Paused"}</small>
         {rule.hooks?.length > 0 && <small>{rule.hooks.flatMap(({ filter }) => Object.entries(filter)
           .map(([field, value]) => field + " " + value)).join(" · ") || "All matching runs"} {" → "}{rule.targetFactory ? rule.targetFactory + " / " : ""}{rule.blueprintId}</small>}
+        {rule.jql && <small>Jira filter: {rule.jql}</small>}
         {rule.lastPoll && <small>{rule.lastPoll.status === "failed" ? rule.lastPoll.error : rule.lastPoll.status === "polling"
           ? "Polling…" : "Last poll started " + rule.lastPoll.created + " threads"}</small>}</div>
       <div className="schedule-actions">

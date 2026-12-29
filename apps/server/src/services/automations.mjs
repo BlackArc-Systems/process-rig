@@ -34,7 +34,7 @@ export function createAutomationScheduler({ config, factories, store, threads, p
     const policies = [definition.governance?.networkPolicy]
     if (rule.source) {
       if (!networkAllows(policies, config.eventSources?.get(rule.source)?.url)) throw new Error('The event source is outside the factory network policy')
-      return pollEventSource(config.eventSources, rule.source, signal)
+      return pollEventSource(config.eventSources, rule.source, signal, fetch, rule.jql)
     }
     const { kind, tool, arguments: args, selectors } = rule.poll
     let data
