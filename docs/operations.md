@@ -477,6 +477,18 @@ The question comes to you as **Needs input** when:
 
 The answering worker reads the repository and changes nothing. It has no web, connector, script or workspace tools. It never decides an approval gate. A stage can ask six questions. After that, the worker makes a reasonable choice and records it. The setting also applies in Worker Chat.
 
+#### Change the direction of a running workflow
+
+While a workflow is queued or running, its thread has a message box. Use it to correct a worker, for example when the answering worker chose option A and you want option B.
+
+- The worker that is running reads the message before its next model call. The stage does not start again. If the worker is about to finish, it reads the message first and then finishes.
+- Every later worker reads all your messages, and so do the answering worker and all branches of a parallel scope. A message sent during a code step or between stages goes to the next worker.
+- The newest message wins. Your messages win over an answer from the answering worker, and over the spec or plan where they differ.
+- A message never approves a gate, and it never changes tools, paths, secrets or factory rules.
+- When the current stage uses a private workspace, only that stage reads the message. In a parallel scope with a private branch, only the private branch reads it.
+
+The message is saved on the thread before a worker reads it, so a restart does not lose it. **Trace** shows when a worker received it. The box closes while the run waits at a gate or in **Needs input**, and when the run is over. If you send a message as the last worker finishes, the thread tells you that no worker read it.
+
 #### When a stage fails
 
 If a worker fails or is interrupted after the stage checkpoint is saved:

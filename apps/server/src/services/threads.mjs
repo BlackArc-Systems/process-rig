@@ -22,6 +22,7 @@ import { createRunData } from '../../../../packages/run-data/src/index.mjs'
 import { executeBehaviorStage, readDataValue } from './behavior-stage.mjs'
 import { callConnections } from '../../../../packages/behaviors/src/connections.mjs'
 import { answererFor, answerResult, escalationCause, keepAnswer, readAnswer, stageInputLimit } from './input-answers.mjs'
+import { canSteer, directionsFor, finishingPrivateStage, privateStagesFor } from './run-directions.mjs'
 import { checkWorkspaceBindings, createWorkspaceRuntime, stageIsPrivate, stageProviders } from './workspace-runtime.mjs'
 
 export class HttpError extends Error {
@@ -82,7 +83,7 @@ const canRunAgain = (thread, conversational) => !conversational && !thread.bench
 function publicThread(thread, detail = false) {
   const { state, definition, specDocuments, modelSelection, automationKey, eventContext,
     artifactReviews, reviewRequest, reviewToApply, hookHold, hookLineage, hookRootId, hookResults,
-    stageAttempt, stageInputs, restoreAttempt, failedAttempts, answeredInputs = [], attachments = [], ...result } = thread
+    stageAttempt, stageInputs, restoreAttempt, failedAttempts, answeredInputs = [], directions = [], attachments = [], ...result } = thread
   const blueprint = definition.blueprints.find((item) => item.id === thread.blueprintId)
   result.conversational = blueprint?.conversational ?? definition.workers.some((worker) => worker.id === thread.blueprintId)
   if (hookHold) {
@@ -91,6 +92,7 @@ function publicThread(thread, detail = false) {
     result.hookWait = { pending: hookHold.pending.length, children: hookHold.children }
   }
   result.canRunAgain = canRunAgain(thread, result.conversational)
+  result.canSteer = canSteer(thread, result.conversational)
   result.hasSpec = Boolean(specDocuments?.length)
   result.retryStageId = thread.status === 'failed' && !thread.benchmark ? stageAttempt?.id : undefined
   if (!detail) return result
@@ -107,6 +109,7 @@ function publicThread(thread, detail = false) {
     intake: eventContext?.reference,
     failedAttempts: failedAttempts ?? [],
     answeredInputs,
+    directions,
     outputs: state.history.map(({ stageId, worker, output, decisions }) => ({ stageId, worker, text: output, decisions })),
   }
 }
@@ -116,7 +119,7 @@ export function createThreads(config, factories, store) {
   changes.setMaxListeners(0)
   const runData = createRunData(store)
   const workspaces = createWorkspaceRuntime({ config, runData })
-  const active = new Map()
+  const active = new Map() // thread id -> { controller, directions, listeners, finished, closing }
   const tasks = new Set()
   let stopping = false
   let deliveryController
@@ -132,6 +135,9 @@ export function createThreads(config, factories, store) {
   }
 
   function save(thread, type, message, data, finishedJob) {
+    // A stage saves its own copy of the thread, which can be older than the operator's last message.
+    const directions = active.get(thread.id)?.directions
+    if (directions) thread = { ...thread, directions }
     const jobs = Object.hasOwn(lifecycleEvents, type) && thread.definition.automations?.some(({ enabled, hooks }) => enabled && hooks?.length)
       ? matchLifecycleJobs(thread, type, data, store.jobCount(thread.id)) : []
     const blocking = jobs.filter(({ rule }) => rule.waitForCompletion)
@@ -389,8 +395,8 @@ export function createThreads(config, factories, store) {
     return thread
   }
 
-  async function execute(thread, controller) {
-    const { signal } = controller
+  async function execute(thread, run) {
+    const { signal } = run.controller
     const modelConfig = thread.mode === 'model' ? config.model : null
     const blueprint = thread.definition.blueprints.find(({ id }) => id === thread.blueprintId)
     try {
@@ -475,6 +481,16 @@ export function createThreads(config, factories, store) {
       }
       const attached = new Map((thread.repositoryCheckouts ?? []).filter(({ id }) => id !== thread.projectId)
         .map(({ id }) => [id, attachmentPath(config.dataDir, thread.id, id)]))
+      function operatorDirections(stage, worker, runSignal, last = true) {
+        return directionsFor(run, stage, {
+          onReceived({ id }) {
+            if (runSignal.aborted || run.directions.find((item) => item.id === id).received) return
+            run.directions = run.directions.map((item) => item.id === id ? { ...item, received: true } : item)
+            save(thread, 'direction.received', worker.name + ' received your message', { directionId: id, stageId: stage.id, worker: worker.id })
+          },
+          onFinished() { if (last) run.finished.add(stage.id) },
+        })
+      }
       const startEvents = new Set(thread.benchmark ? [] : (thread.definition.automations ?? []).filter(({ enabled }) => enabled)
         .flatMap(({ hooks }) => (hooks ?? []).map(({ event }) => event)))
       function lifecycleTrace(stage, worker, runSignal) {
@@ -515,7 +531,8 @@ export function createThreads(config, factories, store) {
             const context = new Map([...attached, ['review-source', repo]])
             output = await runWorker({
               config: modelConfig, worker, stage, thread, repo: scratch, attachedRepositories: context,
-              hooks: await hooksFor(worker), signal, artifactRevision: { note, paths: new Set(files.map(({ path }) => path)) },
+              hooks: await hooksFor(worker), signal, directions: operatorDirections(stage, worker, signal),
+              artifactRevision: { note, paths: new Set(files.map(({ path }) => path)) },
               defaultTimeoutMinutes: config.workerTimeoutMinutes, modelIdleMs: config.modelIdleTimeoutMs,
               onTrace: (type, data) => trace(type, data, stage.id, worker.id),
               onLifecycle: lifecycleTrace(stage, worker, signal),
@@ -576,7 +593,8 @@ export function createThreads(config, factories, store) {
               config: modelConfig, worker: answerer, stage: { id: stage.id, parentId: stage.parentId }, repo, attachedRepositories: attached,
               thread: { ...thread, state: { ...thread.state, history } }, hooks: await hooksFor(answerer, runSignal), signal: askSignal,
               answering: { question, reason, askingStage: { name: stage.name, worker: asker.name, prompt: stage.prompt, outputs: stage.outputs } },
-              operatorInputs: earlierInputs(stage), produces: answerResult, onTypedResult: (value) => { answer = readAnswer(value) },
+              operatorInputs: earlierInputs(stage), directions: operatorDirections(stage, answerer, runSignal, false),
+              produces: answerResult, onTypedResult: (value) => { answer = readAnswer(value) },
               defaultTimeoutMinutes: config.workerTimeoutMinutes, modelIdleMs: config.modelIdleTimeoutMs,
               onTrace: (type, data) => trace(type, data, stage.id, answerer.id),
               onLifecycle: lifecycleTrace(stage, answerer, runSignal),
@@ -651,6 +669,7 @@ export function createThreads(config, factories, store) {
             answerInput: (question, reason, askSignal) => answerQuestion({ stage, asker: current, question, reason, repo, history,
               runSignal: stageSignal, askSignal }),
             operatorInputs: earlierInputs(stage),
+            directions: operatorDirections(stage, current, runSignal, chain.length === 1),
             reserveWrite, releaseWrite, webProviders: stageProviders(stage, config),
             delegate: async (args, childSignal) => {
               if (!delegates.includes(args?.worker)) throw new Error('This worker cannot spawn the requested delegate')
@@ -726,7 +745,8 @@ export function createThreads(config, factories, store) {
         if (ready.status === 'completed' && blueprint.specDriven && !specApproved(thread, blueprint)) {
           throw new Error('The workflow reached the end before its specification was approved')
         }
-        if (ready.status === 'completed') thread = await writebackAtEnd(thread)
+        run.closing = ready.status === 'completed'
+        if (run.closing) thread = await writebackAtEnd(thread)
         const next = await withArtifactReview(fromState(thread, ready), repo, signal)
         if (next.status === 'completed' && repo) next.artifact = await completePatch(next, repo, signal)
         signal.throwIfAborted()
@@ -834,10 +854,10 @@ export function createThreads(config, factories, store) {
     for (const thread of pending) {
       if (active.size >= config.concurrency) break
       if (active.has(thread.id)) continue
-      const controller = new AbortController()
-      active.set(thread.id, controller)
+      const run = { controller: new AbortController(), directions: thread.directions, listeners: new Set(), finished: new Set() }
+      active.set(thread.id, run)
       const running = save({ ...thread, status: 'running' }, thread.state.status === 'routing' ? 'routing.started' : 'stage.started', thread.finalizing ? 'Exporting patch' : thread.state.status === 'routing' ? 'Resolving workflow' : 'Worker started')
-      const task = execute(running, controller).finally(() => {
+      const task = execute(running, run).finally(() => {
         active.delete(thread.id)
         tasks.delete(task)
         pump()
@@ -1021,7 +1041,7 @@ export function createThreads(config, factories, store) {
 
   function cancelRun(thread) {
     save({ ...thread, status: 'canceled', gate: null, hookHold: null, inputRequest: null }, 'thread.canceled', 'Thread canceled')
-    active.get(thread.id)?.abort()
+    active.get(thread.id)?.controller.abort()
     cancelRequiredChildren(thread.hookHold)
   }
 
@@ -1032,9 +1052,27 @@ export function createThreads(config, factories, store) {
     return get(id)
   }
 
+  // A message to a running workflow. It is on the thread before any worker reads it.
+  function steer(thread, body) {
+    const text = inputText(body.message, 'Message', 12_000)
+    const run = active.get(thread.id)
+    const finished = run?.finished ?? new Set()
+    if (!canSteer(thread, false)) throw new HttpError(409, 'A workflow takes messages while it is queued or running')
+    if (run?.closing) throw new HttpError(409, 'The run is finishing and has no worker left to read a message')
+    if (finishingPrivateStage(thread, config, finished)) throw new HttpError(409, 'A stage with a private workspace is finishing. Send the message again in a moment')
+    const stages = privateStagesFor(thread, config, finished)
+    const direction = { id: randomUUID(), text, time: new Date().toISOString(), stageId: thread.stageId,
+      turn: thread.state.history.length, ...(stages.length && { stages }) }
+    const directions = [...(thread.directions ?? []), direction]
+    if (run) run.directions = directions
+    save({ ...thread, directions }, 'direction.sent', 'You sent a message', { directionId: direction.id, stageId: thread.stageId, text })
+    for (const listener of run?.listeners ?? []) listener(direction)
+    return get(thread.id)
+  }
+
   function message(id, body) {
     const thread = find(id)
-    if (!publicThread(thread).conversational) throw new HttpError(409, 'Workflow threads accept input at approval gates')
+    if (!publicThread(thread).conversational) return steer(thread, body)
     if (thread.status !== 'completed') throw new HttpError(409, 'Wait for the current turn to finish')
     if (thread.mode === 'model' && !config.model) throw new HttpError(409, 'Restore the original model provider to continue this conversation')
     const previous = thread.messages ?? []
@@ -1150,7 +1188,7 @@ export function createThreads(config, factories, store) {
     async close() {
       stopping = true
       deliveryController?.abort()
-      for (const controller of active.values()) controller.abort()
+      for (const { controller } of active.values()) controller.abort()
       await Promise.allSettled(tasks)
     },
   }

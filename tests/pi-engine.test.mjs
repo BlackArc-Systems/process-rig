@@ -167,3 +167,39 @@ test('a long conversation is summarized and the work goes on', async (t) => {
   assert.equal(compaction.ok, true)
   assert.ok(compaction.tokensBefore > 20_000)
 })
+
+// The operator's side of a run: earlier messages, and new ones while the worker runs.
+function operator(earlier = []) {
+  const channel = { open: false, taken: [], send(text) { if (!channel.open) return false; channel.taken.push(text); channel.steer(text); return true } }
+  channel.directions = { earlier: () => earlier, listen(steer) { Object.assign(channel, { open: true, steer }); return () => { channel.open = false } } }
+  return channel
+}
+const total = { name: 'Sum', data: 'sum', schema: { type: 'object', required: ['total'], additionalProperties: false, properties: { total: { type: 'integer' } } } }
+
+test('a typed result is held back while an operator message is unread', async (t) => {
+  const { send, directions } = operator([{ text: 'Old.', time: 'then' }])
+  const saved = []
+  const { output, requests } = await run(t, [() => { send('Add one.'); return calls(call('submit_result', { total: 3 })) }, calls(call('submit_result', { total: 4 }, 'again'))],
+    { directions, produces: total, onTypedResult: (value) => saved.push(value) })
+  assert.equal(output, '{"total":4}')
+  assert.deepEqual(saved, [{ total: 4 }])
+  assert.deepEqual(JSON.parse(requests[0].messages[1].content).operatorDirections.messages, [{ text: 'Old.', time: 'then' }])
+  assert.deepEqual(requests[1].messages.slice(0, 2), requests[0].messages)
+  assert.match(requests[1].messages.at(-1).content, /Add one\.$/)
+})
+
+test('whenever a message arrives, this worker reads it or no longer takes it', async (t) => {
+  let late = 0
+  for (const typed of [false, true]) {
+    for (let wait = 0; wait < 400; wait += 1) {
+      const { send, taken, directions } = operator()
+      const finish = () => typed ? calls(call('submit_result', { total: 3 })) : say('Done.')
+      const { output, requests } = await run(t, [() => { (async () => { for (let step = 0; step < wait; step += 1) await null; send('Use B.') })(); return finish() }, finish],
+        { directions, ...(typed && { produces: total, onTypedResult() {} }) })
+      assert.equal(output, typed ? '{"total":3}' : 'Done.')
+      assert.equal(requests.some(({ messages }) => messages.at(-1).content.endsWith('Use B.')), taken.length === 1, 'after ' + wait + ' steps')
+      if (!taken.length) late += 1
+    }
+  }
+  assert.ok(late > 0 && late < 800, 'messages came both before and after the end: ' + late)
+})

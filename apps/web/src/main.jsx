@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import Markdown from "react-markdown";
 import { questionsIn, typedMarkdown } from "./typed-output.js";
 import { reworkOf } from "./rework.js";
+import { notesByOutput } from "./stage-notes.js";
 import remarkGfm from "remark-gfm";
 import {
   Activity, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, BarChart3, Box, Check,
@@ -571,6 +572,7 @@ function Trace({ events, data = [] }) {
     {event.data?.note && <p>{event.data.note}</p>}
     {event.data?.target && <p><code>{event.data.target}</code>{event.data.error && " · " + event.data.error}</p>}
     {event.type === "input.answering" && <p>{event.data.question}</p>}
+    {event.type === "direction.sent" && <p>{event.data.text}</p>}
     {event.type === "input.answered" && <p>{event.data.answer}{event.data.why && " · " + event.data.why}</p>}
     {event.type === "input.escalated" && <p>{{ declined: "The answering worker declined.", flagged: "The answering worker was not sure." }[event.data.cause] ?? "The answering worker failed."}{event.data.failure && " " + event.data.failure}</p>}
     {event.type === "hook.dispatched" && <p><a href={href(event.data.childId)}>Open triggered run</a></p>}
@@ -605,16 +607,6 @@ function ReviewFeedback({ thread }) {
   </div>;
 }
 
-// Answers sit under the stage that asked: the first output of that stage at or after the point of the question.
-function answersByOutput(thread) {
-  const placed = new Map();
-  for (const answer of thread.answeredInputs ?? []) {
-    const index = thread.outputs.findIndex((output, position) => position >= answer.turn && output.stageId === answer.stageId);
-    placed.set(index, [...(placed.get(index) ?? []), answer]);
-  }
-  return placed;
-}
-
 function AnsweredInputs({ answers = [], workerName }) {
   return answers.map((answer) => <div className={"answered-input" + (answer.flag ? " flagged" : "")} key={answer.time + answer.stageId}>
     <strong><MessageSquare size={14} aria-hidden="true"/> {workerName(answer.worker)} asked</strong>
@@ -625,6 +617,29 @@ function AnsweredInputs({ answers = [], workerName }) {
     <small>{answer.answeredBy === "operator" ? "Answered by you" : "Answered by " + workerName(answer.answeredBy) + " · " + answer.confidence + " confidence"}
       {answer.flag && <span className="answered-flag"><CircleAlert size={13} aria-hidden="true"/> Flagged for you to check</span>}</small>
   </div>);
+}
+
+// Answers and operator messages at one place in the conversation, oldest first.
+function StageNotes({ notes = [], thread, workerName }) {
+  return notes.map(({ answer, direction }) => answer
+    ? <AnsweredInputs key={answer.time + answer.stageId} answers={[answer]} workerName={workerName}/>
+    : <Message key={direction.id} name="You" time={direction.time}><div className="user-text">{direction.text}</div>
+      {!direction.received && <small>{running(thread) ? "The next worker reads this message." : thread.status === "completed" ? "The run ended before a worker read this message." : "No worker has read this message yet."}</small>}
+      {direction.stages && <small>Only this stage reads the message, because its workspace is private.</small>}
+    </Message>);
+}
+
+function ReplyForm({ label, placeholder, busy, message, setMessage, send }) {
+  function submit(event) {
+    event.preventDefault();
+    if (message.trim() && !busy) send();
+  }
+  return <form className="reply" onSubmit={submit}>
+    <textarea rows={2} aria-label={label} placeholder={placeholder} maxLength={12000}
+      value={message} onChange={(event) => setMessage(event.target.value)}
+      onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) submit(event); }}/>
+    <button className="send" aria-label={"Send " + label.toLowerCase()} disabled={!message.trim() || busy}><ArrowUp size={20}/></button>
+  </form>;
 }
 
 function InputRequest({ input, worker, workerName, busy, respond }) {
@@ -690,7 +705,7 @@ function ThreadDetail({ thread, factory, busy, act, open }) {
   const workerName = (id) => factory.workers.find((item) => item.id === id)?.name || id;
   const stage = blueprint?.stages.find((item) => item.id === thread.stageId);
   const rework = reworkOf(thread.outputs, blueprint?.stages);
-  const answers = answersByOutput(thread);
+  const notes = notesByOutput(thread);
   const questions = questionsIn(thread.outputs);
   useEffect(() => {
     if (jump && gate.current) {
@@ -699,9 +714,7 @@ function ThreadDetail({ thread, factory, busy, act, open }) {
       setJump(false);
     }
   }, [jump, tab, thread.gate]);
-  async function reply(event) {
-    event?.preventDefault();
-    if (!message.trim() || busy) return;
+  async function reply() {
     if (await act(path + "/messages", { message })) setMessage("");
   }
   async function decide(decision) {
@@ -734,7 +747,7 @@ function ThreadDetail({ thread, factory, busy, act, open }) {
           </Message>
           {thread.outputs.map((output, index) => <React.Fragment key={index}>
             {thread.messages?.[index - 1] && <Message name="You" time={thread.messages[index - 1].time}><div className="user-text">{thread.messages[index - 1].text}</div></Message>}
-            <AnsweredInputs answers={answers.get(index)} workerName={workerName}/>
+            <StageNotes notes={notes.get(index)} thread={thread} workerName={workerName}/>
             <Message worker={output.worker} name={workerName(output.worker)}><RichText>{typedMarkdown(output.text, questions)}</RichText></Message>
             {output.decisions?.map((decision) => <div className="decision-record" key={decision.gateId}><Diamond size={14}/><span>{decision.approved ? "Approved" : blueprint?.stages.find(({ id }) => id === output.stageId)?.rejectTo ? "Returned for rework" : "Rejected"}{decision.response && " · " + decision.response}</span></div>)}
           </React.Fragment>)}
@@ -745,7 +758,7 @@ function ThreadDetail({ thread, factory, busy, act, open }) {
             <strong>Waiting for required hooks</strong>
             {thread.hookWait.children.map(({ id, name }) => <a key={id} href={href(id)}>{name}</a>)}
           </div></div>}
-          <AnsweredInputs answers={answers.get(-1)} workerName={workerName}/>
+          <StageNotes notes={notes.get(-1)} thread={thread} workerName={workerName}/>
           {running(thread) && !thread.hookWait && <div className="working" role="status"><span className="live-dot"/>{thread.status === "queued" ? "Queued for a worker" : stage ? workerName(stage.worker) + " is working…" : "Exporting patch…"}
             {rework && <span>Reworking from your feedback. “{rework.name}” opens again when the new version is ready.</span>}</div>}
           <ReviewFeedback thread={thread}/>
@@ -785,12 +798,9 @@ function ThreadDetail({ thread, factory, busy, act, open }) {
             </div>
           </section>}
         </div>}
-        {thread.conversational && thread.status === "completed" && tab === "Conversation" && <form className="reply" onSubmit={reply}>
-          <textarea rows={2} aria-label="Follow-up message" placeholder={"Message " + workerName(thread.blueprintId) + "…"} maxLength={12000}
-            value={message} onChange={(event) => setMessage(event.target.value)}
-            onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) reply(event); }}/>
-          <button className="send" aria-label="Send follow-up" disabled={!message.trim() || busy}><ArrowUp size={20}/></button>
-        </form>}
+        {(thread.canSteer || (thread.conversational && thread.status === "completed")) && tab === "Conversation" &&
+          <ReplyForm label={thread.canSteer ? "Message to this run" : "Follow-up message"} busy={busy} message={message} setMessage={setMessage} send={reply}
+            placeholder={thread.canSteer ? "Change the direction of this run…" : "Message " + workerName(thread.blueprintId) + "…"}/>}
       </section>
       {inspect && <Inspector factory={factory} thread={thread} blueprint={blueprint} open={open}/>}
     </div>

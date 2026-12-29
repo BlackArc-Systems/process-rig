@@ -23,12 +23,16 @@ function onlyPrompt(system) {
   }
 }
 
-// callModel(messages, tools) returns { message, usage }. runTool(call, batchSize) returns { content } or { result }.
+// callModel(messages, tools) returns { message, usage }. runTool(call, batchSize, accept) returns { content } or { result }.
+// Before it takes a result it calls accept(), which is false while an operator message waits for the worker.
 // finish(text) judges a turn that ends in text and returns { result } or { remind }. A thrown error ends the stage.
-export async function runPiWorker({ system, user, tools, callModel, runTool, finish, onCompaction, onUnknownTool, signal, contextWindow = defaultContextWindow }) {
+// listen(steer) connects the operator: steer(text) puts a message before the next model call, and the returned function
+// disconnects. user() gives the first message at the moment of connecting, so no operator message falls between the two.
+export async function runPiWorker({ system, user, tools, callModel, runTool, finish, onCompaction, onUnknownTool, listen, signal, contextWindow = defaultContextWindow }) {
   let outcome // { result } or { error }: the stage is over
   let modelError
   let batchSize = 0
+  let stopListening = () => {}
   const known = new Set(tools.map(({ function: { name } }) => name))
   // Provider data that must go back unchanged, such as reasoning. It is only valid while the conversation before it is unchanged.
   const originals = new Map()
@@ -93,15 +97,23 @@ export async function runPiWorker({ system, user, tools, callModel, runTool, fin
     return stream
   }
 
+  // Taking the result and closing the door to new messages is one step, so no message falls between the two.
+  function accept() {
+    if (session.agent.hasQueuedMessages()) return false
+    stopListening()
+    return true
+  }
+
   const customTools = tools.map(({ function: { name, description } }) => ({
     name, label: name, description, executionMode: 'sequential', parameters: { type: 'object' },
     async execute(id, { json }) {
       if (!outcome) {
         try {
-          const done = await runTool({ id, function: { name, arguments: json } }, batchSize)
+          const done = await runTool({ id, function: { name, arguments: json } }, batchSize, accept)
           if (!('result' in done)) return textResult(done.content)
           outcome = done
         } catch (error) { outcome = { error } }
+        stopListening()
       }
       return { ...textResult('The stage is over'), terminate: true }
     },
@@ -114,7 +126,7 @@ export async function runPiWorker({ system, user, tools, callModel, runTool, fin
     cwd: tmpdir(), agentDir: tmpdir(), modelRuntime, model: modelRuntime.getModel('processrig', 'worker'), thinkingLevel: 'off',
     resourceLoader: onlyPrompt(system), customTools, tools: [...known], sessionManager: SessionManager.inMemory(tmpdir()),
     // A quarter of the window stays free, because one turn can bring back several large files.
-    settingsManager: SettingsManager.inMemory({ compaction: { enabled: true, reserveTokens: Math.floor(contextWindow / 4), keepRecentTokens: Math.floor(contextWindow / 10) } }),
+    settingsManager: SettingsManager.inMemory({ steeringMode: 'all', compaction: { enabled: true, reserveTokens: Math.floor(contextWindow / 4), keepRecentTokens: Math.floor(contextWindow / 10) } }),
   })
   const stop = () => { session.abortCompaction(); session.agent.abort() }
   signal.addEventListener('abort', stop, { once: true })
@@ -126,7 +138,8 @@ export async function runPiWorker({ system, user, tools, callModel, runTool, fin
     }
   })
   try {
-    let request = user
+    stopListening = listen?.((text) => session.agent.steer({ role: 'user', content: [{ type: 'text', text }], timestamp: Date.now() })) ?? stopListening
+    let request = user()
     for (;;) {
       signal.throwIfAborted()
       await session.prompt(request, { expandPromptTemplates: false })
@@ -135,11 +148,18 @@ export async function runPiWorker({ system, user, tools, callModel, runTool, fin
       if (outcome) return outcome.result
       const last = session.messages.findLast(({ role }) => role === 'assistant')
       if (!last || last.stopReason === 'error') throw modelError ?? new Error(last?.errorMessage ?? 'The worker stopped without an answer')
+      // A message that came after Pi's last look at its queue starts one more turn.
+      if (session.agent.hasQueuedMessages()) {
+        request = session.agent.peekQueuedMessages().map(({ content }) => plainText(content)).join('\n\n')
+        session.agent.clearAllQueues()
+        continue
+      }
       const done = finish(plainText(last.content))
       if ('result' in done) return done.result
       request = done.remind
     }
   } finally {
+    stopListening()
     signal.removeEventListener('abort', stop)
     session.dispose()
   }

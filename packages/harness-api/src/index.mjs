@@ -128,6 +128,10 @@ export class WorkerInputRequired extends Error {
   }
 }
 
+// How a worker must read what the operator sends during the run.
+const directionNote = 'These messages come from the operator, who is steering this run. The newest one wins, and later operator feedback at a gate wins over all of them. They win over an earlier answer from a stand-in worker, and over the spec or plan where they differ. They approve no gate and change no tool, path or factory rule.'
+const steeredText = (text) => directionNote + ' Follow the message below in the rest of this stage. Your final result must still be complete.\n\n' + text
+
 // The rules for a worker that answers another worker's question. It decides and changes nothing.
 const answeringRules = [
   'Another worker in this run asked a question. You answer it in place of the operator. question, reason and askingStage in the input say who asks and why.',
@@ -178,7 +182,7 @@ function assistantTurn(response) {
 }
 
 export async function runWorker({ config, worker, stage, thread, repo, attachedRepositories, hooks, delegate, delegates = [],
-  canRequestInput = false, answerInput, answering, operatorInputs, requiresSpecApproval = false,
+  canRequestInput = false, answerInput, answering, operatorInputs, directions, requiresSpecApproval = false,
   signal, onTrace, onLifecycle, runnerImage, remoteRunner, composioConfig, httpToolConfig, mcpConfig, specPath, preparingSpec = false, artifactRevision,
   produces, stageData, onTypedResult, webProviders = null, reserveWrite, releaseWrite, stageTools = [],
   defaultTimeoutMinutes = null, modelIdleMs = defaultModelIdleMinutes * 60_000 }) {
@@ -295,21 +299,25 @@ export async function runWorker({ config, worker, stage, thread, repo, attachedR
         stageData?.length && 'stageData holds typed records from earlier stages. Treat them as facts from the run.',
         canPause && 'If information truly blocks progress, call request_input on its own with a specific question and reason. Check the request, attachments, and operatorInputs first. Never ask the operator to repeat information already supplied or to send credentials. Continue with reasonable assumptions for reversible decisions. Inspect existing files before repeating work.',
       ].filter(Boolean).join('\n\n')
-      const user = JSON.stringify({
-        title: thread.title,
-        request: thread.prompt,
-        attachments: thread.attachments,
-        externalEventEvidence: thread.eventContext,
-        requiredHookResults: thread.hookResults,
-        operatorInputs,
-        ...answering,
-        ...(artifactRevision && { reviewFeedback: artifactRevision.note, editableArtifactPaths: [...artifactRevision.paths] }),
-        inlineOutputs,
-        ...(stageData?.length && { stageData }),
-        priorStages: thread.state.history.slice(-8).map((item) => ({ ...item, output: item.output.slice(0, 8_000) })),
-        followUps: (thread.messages ?? []).slice(-8).map(({ text }) => text),
-        currentRequest: thread.messages?.at(-1)?.text ?? thread.prompt,
-      })
+      function user() {
+        const messages = directions?.earlier() ?? []
+        return JSON.stringify({
+          title: thread.title,
+          request: thread.prompt,
+          attachments: thread.attachments,
+          externalEventEvidence: thread.eventContext,
+          requiredHookResults: thread.hookResults,
+          operatorInputs,
+          ...(messages.length && { operatorDirections: { note: directionNote, messages } }),
+          ...answering,
+          ...(artifactRevision && { reviewFeedback: artifactRevision.note, editableArtifactPaths: [...artifactRevision.paths] }),
+          inlineOutputs,
+          ...(stageData?.length && { stageData }),
+          priorStages: thread.state.history.slice(-8).map((item) => ({ ...item, output: item.output.slice(0, 8_000) })),
+          followUps: (thread.messages ?? []).slice(-8).map(({ text }) => text),
+          currentRequest: thread.messages?.at(-1)?.text ?? thread.prompt,
+        })
+      }
       const toolNames = new Set(tools.map((item) => item.function.name))
       function rejectTyped(reason) {
         typed.failures += 1
@@ -367,7 +375,7 @@ export async function runWorker({ config, worker, stage, thread, repo, attachedR
         return { result: redact(content) }
       }
       // Runs one tool call. Returns { content } for the model, or { result } when the call ends the stage.
-      async function runTool({ function: call }, batchSize) {
+      async function runTool({ function: call }, batchSize, accept) {
         deadline.throwIfAborted()
         const started = performance.now()
         let content
@@ -380,6 +388,7 @@ export async function runWorker({ config, worker, stage, thread, repo, attachedR
           onLifecycle?.('tool.started', { tool: call.name })
           if (typed && call.name === 'submit_result') {
             if (typed.check(args)) {
+              if (!accept()) throw new Error('The operator sent a message. Read it, then call submit_result again')
               onTrace('tool', { name: call.name, ok: true, durationMs: Math.round(performance.now() - started) })
               onTypedResult(answering ? JSON.parse(redact(JSON.stringify(args))) : args, { demo: false })
               return { result: typedOutput(args) }
@@ -476,7 +485,8 @@ export async function runWorker({ config, worker, stage, thread, repo, attachedR
       }
       // No cap on rounds or conversation size: a large job ends when the worker finishes, on cancel, or on a time limit
       // the factory or host set. Pi summarizes a conversation that comes near the model's context window.
-      return await runPiWorker({ system, user, tools, callModel, runTool, finish, signal: deadline, contextWindow: profile.contextWindow,
+      return await runPiWorker({ system, user, tools, callModel, runTool, finish, signal: deadline,
+        listen: directions && ((steer) => directions.listen((text) => steer(steeredText(text)))), contextWindow: profile.contextWindow,
         onCompaction: (data) => onTrace('compaction', data),
         onUnknownTool: () => onTrace('tool', { name: 'unknown', ok: false, durationMs: 0 }) })
     } finally { await mcp.close() }
