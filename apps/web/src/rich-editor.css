@@ -1,0 +1,24 @@
+.ar-rich { min-width: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); }
+.ar-tools {
+  position: sticky; top: 55px; z-index: 1; display: flex; align-items: center; flex-wrap: wrap; gap: 2px; padding: 5px;
+  border-bottom: 1px solid var(--line); border-radius: 7px 7px 0 0; background: var(--panel);
+}
+.ar-tools > select { min-height: 32px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 12px; }
+.ar-tools > button[aria-pressed=true] { background: var(--wash); color: var(--accent); }
+.ar-table-tools,.ar-link-field { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.ar-table-tools > button { min-height: 32px; padding: 3px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 12px; }
+.ar-link-field { flex: 1 1 100%; }
+.ar-link-field > input { flex: 1; min-width: 0; min-height: 32px; padding: 4px 8px; }
+.ar-rich .ProseMirror { min-height: min(46dvh, 440px); padding: 14px; outline: none; }
+.ar-rich:focus-within { border-color: var(--strong); }
+.ar-rich li > p { margin: 0; }
+.ar-rich table p { margin: 0; }
+.ar-rich .selectedCell { background: var(--wash); }
+.ar-rich ul[data-type=taskList] { padding-left: 2px; list-style: none; }
+.ar-rich ul[data-type=taskList] > li { display: flex; align-items: flex-start; gap: 8px; }
+.ar-rich ul[data-type=taskList] > li > label { flex: none; }
+.ar-rich ul[data-type=taskList] > li > div { flex: 1; min-width: 0; }
+.ar-rich pre[data-source-block] {
+  position: relative; padding-top: 26px; border: 1px dashed var(--strong); background: var(--panel); color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.ar-rich pre[data-source-block]::before { content: "Source text"; position: absolute; top: 6px; left: 12px; color: var(--quiet); font: 10px/1.4 var(--mono); }

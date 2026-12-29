@@ -251,9 +251,10 @@ export function createThreads(config, factories, store) {
     const spec = blueprint.specDriven && thread.stageId === (blueprint.specStage ?? blueprint.start) &&
       !(thread.artifactReviews ?? []).some((item) => item.spec) &&
       !specApproved(thread, blueprint)
-    const files = await collectReviewFiles({ repo, specDocuments: spec ? thread.specDocuments : undefined, signal })
+    const { reviewFiles } = blueprint.stages.find(({ id }) => id === thread.stageId)
+    const files = await collectReviewFiles({ repo, specDocuments: spec ? thread.specDocuments : undefined, reviewFiles, signal })
     const review = createArtifactReview({ id: 'rev_' + randomUUID(), gateId: thread.gate.id, stageId: thread.stageId,
-      gateIndex: thread.state.gateIndex, files, output: thread.state.history.at(-1)?.output })
+      gateIndex: thread.state.gateIndex, files, reviewFiles, output: thread.state.history.at(-1)?.output })
     return fromState({ ...thread,
       artifactReviews: [...(thread.artifactReviews ?? []), { ...review, spec, gateKey: gateKey(thread.state) }],
     }, thread.state)
@@ -966,7 +967,8 @@ export function createThreads(config, factories, store) {
           [id, { status: 'rejected', changeset: pending.changeset.id, files: 0, keys: 0, conflicts: [] }])) },
       }),
     }, nextState)
-    if (next.writebackToApply && next.status === 'waiting') next.status = 'queued'
+    // The next gate on the same stage must show the saved edit, so the edit is applied before that gate opens.
+    if ((next.writebackToApply || (next.reviewToApply && stage?.reviewFiles)) && next.status === 'waiting') next.status = 'queued'
     // A final-stage gate can complete without another worker. Export its patch in the queue.
     if (next.status === 'completed' && thread.mode === 'model') {
       next.status = 'queued'

@@ -427,12 +427,34 @@ In the software starter, the first stage uses your request and any attached requ
 
 ![A thread paused at an approval gate with a Review draft button and a decision note field](assets/thread-approval-gate.webp)
 
-1. At an approval gate, select **Review draft** to inspect the OpenSpec draft or changed text deliverables.
+1. At an approval gate, select **Review and edit** to open the OpenSpec draft, the changed text deliverables, or the files that the stage names. The button reads **Review draft** when there is no file to edit.
 2. Select a file, choose **Edit file**, and select **Save revision** to keep a new version. Use the revision selector to view older versions.
-3. If you want the worker to revise the draft, enter feedback at the gate and choose **Request changes**.
-4. When the worker returns, review the new version and explicitly approve it to advance.
+3. If you want the work changed, describe the change in the gate note. Choose **Return for rework** to send it back to an earlier stage, or **Request changes** to have the worker revise the draft at this gate.
+4. When the work returns, review the new version and explicitly approve it to advance.
 
-A failed revision returns to the previous draft.
+A failed revision returns to the previous draft. While the note has text, **Approve** is off, because an approval would leave the request unread. Clear the note to approve.
+
+A Markdown file opens in a rich text editor with headings, bold, italic, lists, checklists, tables, links and code. Parts you do not change stay byte for byte the same in the file. Front matter, comments, HTML and other parts with no safe rich form show as source text, and you can edit that text. Other file types open as plain text.
+
+#### Review the real files
+
+A review holds the changed text files under `deliverables/`. When the documents to approve live elsewhere, name them on the gate stage, so that an edit changes the file that later stages read:
+
+```yaml
+approve-spec:
+  worker: writer
+  prompt: Summarize the spec for approval.
+  gates:
+    spec: { prompt: Approve the spec?, outputs: Approval }
+  x-blackarc:
+    rejectTo: write-spec
+    reviewFiles:
+      - .claude/specs/*/SPEC.md
+      - .claude/specs/*/PLAN.md
+  to: build
+```
+
+The review then holds the files that the run changed and that match, in this order, in place of `deliverables/`. This includes files that Git ignores. An OpenSpec draft still comes first at its own gate. List 1 to 20 paths relative to the workspace. `*` matches inside one folder or file name. Absolute paths, `..`, `.git`, `**` and backslashes are refused.
 
 ![Draft review panel with a revision selector, file picker, and Edit file button](assets/draft-review.webp)
 
@@ -587,7 +609,7 @@ x-blackarc:
 | Setting | Meaning |
 | --- | --- |
 | `stages` | Required. The worker stages that are offered the tool. Bind the same tool again for other stages if they need a different approval. |
-| `approval: {gate: <id>}` | The latest decision at that gate must be an approval. Every field must match one approved `deliverables/` file. |
+| `approval: {gate: <id>}` | The latest decision at that gate must be an approval. Every field must match one approved file from that gate's review. |
 | `approval: {preapproved: {field, replyTo, texts}}` | For replies to an event. `replyTo` must equal the sender in the event's `contextPath`, the `field` text must be one of `texts`, and a run sends one. An opt-out word such as STOP blocks the reply. |
 | `approval: none` | Allowed only for tools that stay inside the business, such as a sheet row. |
 | `fields` | The arguments a worker can fill. All others are hidden and refused. |

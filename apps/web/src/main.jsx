@@ -18,6 +18,7 @@ import "./style.css";
 import BlueprintView from "./BlueprintView";
 import { Improvements, Metrics, Projects, ProjectPicker, RevisionHistory, Workers, projectMatches, projectOptions } from "./Operations";
 import ArtifactReview, { DeliverablePreview } from "./ArtifactReview";
+import { gateChoice } from "./gate-choice";
 import { request, threadPath, patchUrl, failedPatchUrl } from "./client";
 
 const pages = [
@@ -705,6 +706,8 @@ function ThreadDetail({ thread, factory, busy, act, open }) {
   const workerName = (id) => factory.workers.find((item) => item.id === id)?.name || id;
   const stage = blueprint?.stages.find((item) => item.id === thread.stageId);
   const rework = reworkOf(thread.outputs, blueprint?.stages);
+  const choice = gateChoice({ rejectTo: stage?.rejectTo, canRequestChanges: review?.canRequestChanges, note });
+  const tone = (name) => choice.primary === name ? "primary" : "secondary";
   const notes = notesByOutput(thread);
   const questions = questionsIn(thread.outputs);
   useEffect(() => {
@@ -783,18 +786,19 @@ function ThreadDetail({ thread, factory, busy, act, open }) {
           {thread.gate && <section className="gate-box" ref={gate} tabIndex={-1} aria-label="Approval required">
             <span className="eyebrow"><Diamond size={14}/> APPROVAL REQUIRED</span><h2>{thread.gate.prompt}</h2>
             <div className="ar-draft-action">
-              <button className="secondary" onClick={() => open("review", review?.id)}><Files size={16}/> Review draft</button>
+              <button className="secondary" onClick={() => open("review", review?.id)}><Files size={16}/> {review?.canEdit ? "Review and edit" : "Review draft"}</button>
               {review && <small className="ar-revision-label">Latest revision · v{review.revision}</small>}
             </div>
             {Object.entries(thread.pendingWriteback ?? {}).filter(([, pending]) => pending.stageId === thread.stageId)
               .map(([id]) => <WritebackChanges key={id} path={path} id={id}/>)}
-            <label><span className="sr-only">Approval note</span><textarea placeholder={stage?.rejectTo ? "Explain what needs to change before returning this work" : "Add a decision note (optional)"} value={note} onChange={(event) => setNote(event.target.value)} maxLength={4000} rows={2}/></label>
-            {review?.canRequestChanges && <small>Add a note describing what the worker should revise.</small>}
+            <label><span className="sr-only">Approval note</span><textarea placeholder={stage?.rejectTo ? "Explain what needs to change before returning this work" : review?.canRequestChanges ? "Describe what the worker should change" : "Add a decision note (optional)"} value={note} onChange={(event) => setNote(event.target.value)} maxLength={4000} rows={2}/></label>
+            {choice.hint ? <small role="status">{choice.hint}</small>
+              : review?.canRequestChanges && <small>Add a note describing what the worker should revise.</small>}
             <div className="gate-actions">
-              <button className="secondary" disabled={busy || review?.pending || (stage?.rejectTo && !note.trim())}
+              <button className={tone("reject")} disabled={busy || review?.pending || (stage?.rejectTo && !note.trim())}
                 onClick={() => decide("reject")}>{stage?.rejectTo ? "Return for rework" : "Reject"}</button>
-              {review?.canRequestChanges && <button className="secondary" disabled={busy || !note.trim()} onClick={requestChanges}>Request changes</button>}
-              <button className="primary" disabled={busy || review?.pending} onClick={() => decide("approve")}><Check size={16}/> Approve</button>
+              {review?.canRequestChanges && <button className={tone("request")} disabled={busy || !note.trim()} onClick={requestChanges}>Request changes</button>}
+              <button className={tone("approve")} disabled={busy || review?.pending || !choice.approve} onClick={() => decide("approve")}><Check size={16}/> Approve</button>
             </div>
           </section>}
         </div>}

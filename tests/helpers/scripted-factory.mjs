@@ -92,8 +92,9 @@ export async function setup(t, { yaml = factoryYaml(), roles, ...options }) {
   let app = await open()
   const restart = async () => { await app.close(); app = await open() }
   t.after(async () => { await app.close(); model.closeAllConnections(); await new Promise((done) => model.close(done)) })
-  const request = (path, body) => fetch('http://127.0.0.1:' + app.server.address().port + '/api/v1' + path, body && {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const request = (path, body, method = 'POST') => fetch('http://127.0.0.1:' + app.server.address().port + '/api/v1' + path, body && {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const put = (path, body) => request(path, body, 'PUT')
   const get = async (id) => (await request('/threads/' + id)).json()
   async function until(id, check) {
     let current
@@ -106,5 +107,5 @@ export async function setup(t, { yaml = factoryYaml(), roles, ...options }) {
   }
   const settle = (id) => until(id, ({ status }) => ['completed', 'failed', 'waiting', 'needs-input', 'canceled'].includes(status))
   const start = async () => (await (await request('/threads', { title: 'Answers', prompt: 'Do the work.' })).json()).id
-  return { request, until, settle, start, seen, get, restart }
+  return { dir, request, put, until, settle, start, seen, get, restart }
 }

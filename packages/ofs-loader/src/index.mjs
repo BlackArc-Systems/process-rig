@@ -3,6 +3,7 @@ import { normalizeMcpBindings } from '../../mcp-tools/src/index.mjs';
 import { normalizeSchedules, normalizePoll } from '../../automation/src/index.mjs';
 import { providerId } from '../../model-providers/src/config.mjs';
 import { readAnswerSetting } from './answer-input.mjs';
+import { readReviewFiles } from './review-files.mjs';
 import { webToolNames } from '../../model-providers/src/web.mjs';
 import { normalizeHttpToolIds } from '../../http-tools/src/index.mjs';
 import { normalizeComposioBindings } from '../../composio/src/index.mjs';
@@ -371,6 +372,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
       if (rejectTo !== undefined && (parallel || !stage.gates || rejectTo === id || !ids.has(rejectTo))) {
         throw new Error(id + ': rejectTo requires a gate and must target another stage in the same scope');
       }
+      const reviewFiles = readReviewFiles(stage['x-blackarc']?.reviewFiles, id, Boolean(stage.gates));
       if (stage['x-blackarc']?.parallel === true && !stage.stages) throw new Error(id + ': parallel requires a nested scope');
       const timeoutMinutes = stage['x-blackarc']?.timeoutMinutes;
       if (timeoutMinutes !== undefined && (stage.stages || stage['x-blackarc']?.behavior !== undefined)) {
@@ -388,7 +390,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
       const normalized = {
         id, parentId, name: stage.displayName ?? id, worker: stage.worker,
         description: stage.description ?? '', inputs: stage.inputs, outputs: stage.outputs,
-        to: stage.to, gates, needs: dependencies.get(id), rejectTo,
+        to: stage.to, gates, needs: dependencies.get(id), rejectTo, ...(reviewFiles && { reviewFiles }),
         ...compileStageWorkspaces(id, stage['x-blackarc'], workspaces),
       };
       if (stage.stages) {
