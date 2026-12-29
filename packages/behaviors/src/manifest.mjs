@@ -6,10 +6,12 @@ import Ajv2020 from 'ajv/dist/2020.js'
 import addFormats from 'ajv-formats'
 import { parseDocument } from 'yaml'
 import { checkGlob } from '../../workspaces/src/index.mjs'
+import { validFilePattern } from '../../ofs-loader/src/review-files.mjs'
 
 export const behaviorId = /^[a-z][a-z0-9-]{0,63}$/
 const semver = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 const runnerName = /^[a-z][a-z0-9-]{0,63}$/
+const writableFile = /^[\w.*-]+(?:\/[\w.*-]+)*$/
 const relativeFile = /^[\w.-]+(?:\/[\w.-]+)*$/
 const secretName = /^[A-Z_][A-Z0-9_]{0,79}$/
 const toolName = /^[a-z][a-z0-9_]{0,47}$/
@@ -127,7 +129,8 @@ export async function readBehavior(tree, { label, sourceCommit } = {}) {
   if (!['none', 'read'].includes(workspace)) fail('workspace must be none or read')
   const effects = data.effects ?? 'none'
   if (!['none', 'read', 'write'].includes(effects)) fail('effects must be none, read or write')
-  const files = list(data.files, relativeFile, name + ': files', 64)
+  const files = list(data.files, writableFile, name + ': files', 64)
+  if (!files.every(validFilePattern)) fail('files must list relative paths. * matches inside one folder or file name')
   const connections = list(data.connections, toolName, name + ': connections', 16)
   const secrets = list(data.secrets, secretName, name + ': secrets', 16)
   if (connections.length && effects === 'none') fail('a behavior with connections must declare effects read or write')

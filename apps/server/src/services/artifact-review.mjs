@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { promisify } from 'node:util'
 import { readWorkspaceFile } from '../../../../packages/sandbox/src/index.mjs'
-import { matchesReviewFile } from '../../../../packages/ofs-loader/src/review-files.mjs'
+import { matchesFilePattern } from '../../../../packages/ofs-loader/src/review-files.mjs'
 
 const execute = promisify(execFile)
 const specPath = /^openspec\/changes\/[^/]+\/(?:proposal\.md|design\.md|tasks\.md|specs\/[^/]+\/spec\.md)$/
@@ -30,7 +30,7 @@ function reviewPath(path, reviewFiles) {
   return typeof path === 'string' && path.length > 0 && path.length <= 512 &&
     !/[\\\x00-\x1f\x7f]/.test(path) &&
     path.split('/').every((part) => part && part !== '.' && part !== '..' && !/^\.git$/i.test(part)) &&
-    (specPath.test(path) || (reviewFiles ? reviewFiles.some((pattern) => matchesReviewFile(pattern, path))
+    (specPath.test(path) || (reviewFiles ? reviewFiles.some((pattern) => matchesFilePattern(pattern, path))
       : path.startsWith('deliverables/') || markdown.test(path)))
 }
 
@@ -96,7 +96,7 @@ async function reviewPaths(repo, reviewFiles, hidden, signal) {
   const shown = (path) => !hidden.some((item) => path === item || path.startsWith(item + '/'))
   if (reviewFiles) {
     const changed = await changedPaths(repo, reviewFiles.map((pattern) => ':(glob)' + pattern.replace(/[?[\]]/g, '\\$&')), true, signal)
-    return [...new Set(reviewFiles.flatMap((pattern) => changed.filter((path) => matchesReviewFile(pattern, path))))].filter(shown)
+    return [...new Set(reviewFiles.flatMap((pattern) => changed.filter((path) => matchesFilePattern(pattern, path))))].filter(shown)
   }
   const [deliverables, documents] = await Promise.all([changedPaths(repo, ['deliverables/'], false, signal),
     changedPaths(repo, [':(glob,icase)**/*.md', ':(glob,icase)**/*.markdown'], true, signal)])

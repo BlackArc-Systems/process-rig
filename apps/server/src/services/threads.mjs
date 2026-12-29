@@ -22,7 +22,7 @@ import { createRunData } from '../../../../packages/run-data/src/index.mjs'
 import { executeBehaviorStage, readDataValue } from './behavior-stage.mjs'
 import { callConnections } from '../../../../packages/behaviors/src/connections.mjs'
 import { answererFor, answerResult, escalationCause, keepAnswer, readAnswer, stageInputLimit } from './input-answers.mjs'
-import { approvalDirection, canSteer, directionsFor, finishingPrivateStage, privateStagesFor } from './run-directions.mjs'
+import { approvalDirection, canSteer, carriedDirections, directionsFor, finishingPrivateStage, privateStagesFor } from './run-directions.mjs'
 import { checkWorkspaceBindings, createWorkspaceRuntime, stageIsPrivate, stageProviders } from './workspace-runtime.mjs'
 
 export class HttpError extends Error {
@@ -295,7 +295,8 @@ export function createThreads(config, factories, store) {
 
   function get(id, { reveal = false } = {}) {
     const thread = find(id)
-    return { ...publicThread(thread, true), noteReaders: noteReaders(thread), events: store.events(id), data: runData.list(id).map((record) => shownData(record, reveal)) }
+    const events = store.events(id)
+    return { ...publicThread(thread, true), noteReaders: noteReaders(thread), earlierMessages: carriedDirections(thread, events, config).length, events, data: runData.list(id).map((record) => shownData(record, reveal)) }
   }
 
   function patchPath(id) {
@@ -832,7 +833,7 @@ export function createThreads(config, factories, store) {
         update('running', 'Publishing draft pull request')
         const pull = await deliverPullRequest({
           config: config.github, projectId: thread.projectId, threadId: thread.id, title: thread.title,
-          repo: workspacePath(config.dataDir, thread.id), patchPath: patchPath(thread.id), signal: controller.signal,
+          pullRequestFile: thread.definition.pullRequestFile, repo: workspacePath(config.dataDir, thread.id), patchPath: patchPath(thread.id), signal: controller.signal,
         })
         if (!controller.signal.aborted) update('completed', 'Draft pull request is ready', { pull })
       } catch (error) {
@@ -933,6 +934,7 @@ export function createThreads(config, factories, store) {
     const thread = fromState({
       id, title, prompt, blueprintId, projectId: repositories.primary, repositoryCheckouts: repositories.checkouts,
       definition, factoryId, automationKey, eventContext, attachments, modelSelection,
+      ...(options?.directions?.length && { directions: options.directions }),
       benchmark: options?.benchmark, hookParent: options?.hookParent, hookLineage: options?.hookLineage, hookRootId: options?.hookRootId,
       mode: config.model ? 'model' : 'demo',
       definitionDigest: definition.digest, createdAt: new Date().toISOString(),
@@ -1127,12 +1129,13 @@ export function createThreads(config, factories, store) {
     return get(id)
   }
 
-  // A new run of the same request or card, with the factory as it is now.
-  function runAgain(id) {
+  // A new run of the same request or card, with the factory as it is now. It starts with what the operator said in this one.
+  function runAgain(id, { messages = true } = {}) {
     const thread = find(id)
     if (!publicThread(thread).canRunAgain) throw new HttpError(409, 'Only a finished workflow run can start again')
     const { title, prompt, blueprintId, projectId, attachments, factoryId, eventContext } = thread
-    return create({ title, prompt, blueprintId, projectId, attachments }, factoryId, undefined, eventContext, { automation: true })
+    return create({ title, prompt, blueprintId, projectId, attachments }, factoryId, undefined, eventContext,
+      { automation: true, directions: messages === false ? undefined : carriedDirections(thread, store.events(id), config) })
   }
 
   function retryStage(id, body) {

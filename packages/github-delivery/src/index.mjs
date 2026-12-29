@@ -4,9 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
+import { matchesFilePattern } from '../../ofs-loader/src/review-files.mjs'
 
 const exec = promisify(execFile)
 const apiBase = 'https://api.github.com/'
+const maxDescription = 60_000 // GitHub allows 65,536 characters
 const commitId = /^[a-f0-9]{40}$/
 const transientStatuses = new Set([408, 429, 500, 502, 503, 504])
 const defaultRemote = (repo) => 'https://github.com/' + repo + '.git'
@@ -116,6 +118,16 @@ async function prepareCommit(repo, patchPath, threadId, signal) {
   }
 }
 
+// The first line of the factory's own file is the title and the rest is the description. It comes from the delivery
+// commit, so it is the text that the run ended with.
+async function pullRequestText(repo, { parent, commit }, pattern, signal) {
+  const changed = await git(repo, ['diff', '--name-only', '--diff-filter=AM', '--no-renames', '-z', parent, commit], signal)
+  const path = changed.split('\0').find((item) => item && matchesFilePattern(pattern, item))
+  if (!path) return null
+  const [first, ...rest] = (await git(repo, ['show', commit + ':' + path], signal)).split('\n')
+  return { title: first.replace(/^#+\s+/, ''), body: rest.join('\n').trim().slice(0, maxDescription) }
+}
+
 function authentication(token) {
   return {
     GIT_CONFIG_COUNT: '1',
@@ -215,13 +227,14 @@ function pullResult(pull, destination, branch, commit) {
 }
 
 export function createGitHubDelivery({ fetchImpl = fetch, remoteFor = defaultRemote } = {}) {
-  return async function deliverPullRequest({ config, projectId, threadId, title, repo, patchPath, signal }) {
+  return async function deliverPullRequest({ config, projectId, threadId, title, pullRequestFile = 'deliverables/PR.md', repo, patchPath, signal }) {
     const destination = config?.destinations.get(projectId)
     if (!destination) return null
     if (!/^thr_[a-f0-9-]{36}$/.test(threadId)) throw new Error('Invalid GitHub delivery thread ID')
 
     const deadline = AbortSignal.any([signal ?? new AbortController().signal, AbortSignal.timeout(90_000)])
     const { parent, commit } = await prepareCommit(repo, patchPath, threadId, deadline)
+    const text = await pullRequestText(repo, { parent, commit }, pullRequestFile, deadline)
     const branch = 'blackarc/' + threadId
     const endpoint = 'repos/' + destination.repo
     const [owner] = destination.repo.split('/')
@@ -254,11 +267,12 @@ export function createGitHubDelivery({ fetchImpl = fetch, remoteFor = defaultRem
       }
       try {
         return await api('/pulls', {
-          title: title.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 180) || 'BlackArc change',
+          title: (text?.title || title).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 180) || 'BlackArc change',
           head: branch,
           base: destination.base,
           draft: true,
-          body: 'Generated from BlackArc Software Factory thread `' + threadId + '`. Review the changes and verification evidence before merging.',
+          body: (text?.body ? text.body + '\n\n---\n\n' : '') +
+            'Generated from ProcessRig thread `' + threadId + '`. Review the changes and verification evidence before merging.',
         })
       } catch (error) {
         if (error.status === 422) {

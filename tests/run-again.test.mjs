@@ -7,6 +7,7 @@ import { readConfig } from '../apps/server/src/config.mjs'
 import { loadFactory } from '../packages/ofs-loader/src/index.mjs'
 import { openRunStore } from '../packages/run-store/src/index.mjs'
 import { createThreads } from '../apps/server/src/services/threads.mjs'
+import { factoryYaml, setup } from './helpers/scripted-factory.mjs'
 
 test('a finished run starts again with the same card and the current factory', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'run-again-'))
@@ -27,4 +28,30 @@ test('a finished run starts again with the same card and the current factory', a
   assert.deepEqual(second.intake, event.reference)
   assert.equal(second.definitionDigest, 'newer')
   threads.cancel(second.id)
+})
+
+test('what the operator said in the first run goes to the new run, unless they leave it out', async (t) => {
+  const seen = []
+  const run = await setup(t, { roles: { maker: ({ context }) => { seen.push((context.operatorDirections?.messages ?? []).map(({ text }) => text)); return { content: 'Made.' } } },
+    yaml: factoryYaml({ setting: 'githubDelivery: manual', stage: `
+      gates: { sign: { prompt: 'Approve?', outputs: Approval } }
+      x-blackarc: { rejectTo: first }` }) })
+  const id = await run.start()
+  const decide = async (decision, note) => {
+    const thread = await run.settle(id)
+    await run.request('/threads/' + id + '/gate', { gateId: 'sign', instance: thread.gate.instance, decision, note, ...(thread.review && { reviewId: thread.review.id, revision: thread.review.revision }) })
+  }
+  await decide('reject', 'Use blue.')
+  await run.until(id, ({ status, outputs }) => status === 'waiting' && outputs.length === 4)
+  await decide('approve', 'And round it up.')
+  const first = await run.settle(id)
+  assert.equal(first.status, 'completed', first.events.at(-1).message)
+  assert.equal(first.earlierMessages, 2)
+  const again = async (body) => (await run.settle((await (await run.request('/threads/' + id + '/run-again', body)).json()).id))
+  seen.length = 0
+  const second = await again({})
+  assert.deepEqual(seen, [['Use blue.', 'And round it up.']])
+  assert.deepEqual(second.directions.map(({ text, earlierRun }) => [text, earlierRun]), [['Use blue.', id], ['And round it up.', id]])
+  await again({ messages: false })
+  assert.deepEqual(seen[1], [])
 })

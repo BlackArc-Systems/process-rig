@@ -41,7 +41,7 @@ instanceShape: { vcpus: 2, memoryGb: 2 }  # optional, up to 16 and 32; the defau
 workspace: none               # none | read (read adds a copy of the run's workspace)
 inputs: { type: object, ... } # JSON Schema
 outputs: { type: object, ... }
-files: [deliverables/quote.md]  # files it may write, optional
+files: [deliverables/quote.md]  # files it may write, optional; * matches inside one folder or file name
 connections: []               # host tools it may ask for
 secrets: []                   # secret names only
 effects: none                 # none | read | write

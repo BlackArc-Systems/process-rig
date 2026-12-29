@@ -945,6 +945,10 @@ Open a completed, approved workflow thread with changes and choose **Publish dra
 
 To publish eligible changes at completion in a factory, set `x-blackarc.githubDelivery: automatic` in its manifest. The default `manual` setting waits for the operator's Publish action.
 
+The factory can write the text of the pull request. When the change holds `deliverables/PR.md`, its first line is the title and the rest is the description. Use `x-blackarc.pullRequestFile` for another place, such as `docs/changes/*/PR.md`, where `*` matches inside one folder or file name. The file stays in the change, so a path for each request keeps a history in the repository. Without the file, the title is the thread title.
+
+**Run again** starts the new run with the messages and gate notes from the earlier one. Clear the box in the dialog to leave them out. Through the API, send `{"messages": false}`.
+
 ## Author a blueprint
 
 ![Blueprint canvas showing Start, Design, Approval, Implement, Document, and End nodes](assets/blueprint-view.webp)

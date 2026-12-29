@@ -11,6 +11,7 @@ import { compileSchema, schemaErrors } from '../../behaviors/src/manifest.mjs'
 import { applyOps, formatOf, openState } from '../../workspaces/src/state.mjs'
 import { packFiles, runOnCopy, runnerShape } from './container.mjs'
 import { globPattern } from '../../workspaces/src/index.mjs'
+import { matchesFilePattern } from '../../ofs-loader/src/review-files.mjs'
 
 const execute = promisify(execFile)
 const resultLimit = 32 * 1024 * 1024
@@ -201,7 +202,7 @@ export async function runBehavior({ behavior, input, responses, phase = 'run', i
     const files = []
     let size2 = 0
     for (const path of await walkFiles(join(result.out, 'files'))) {
-      if (!behavior.files.includes(path)) throw new BehaviorFailed(behavior.id + ': ' + path + ' is not listed in files')
+      if (!behavior.files.some((pattern) => matchesFilePattern(pattern, path))) throw new BehaviorFailed(behavior.id + ': ' + path + ' is not listed in files')
       const text = new TextDecoder('utf-8', { fatal: true }).decode(await readFile(join(result.out, 'files', path)))
       size2 += Buffer.byteLength(text)
       if (size2 > outputLimit) throw new BehaviorFailed(behavior.id + ': output files exceed 1 MiB')

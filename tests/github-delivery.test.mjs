@@ -75,6 +75,32 @@ test('delivery publishes only the saved patch and recovers a created draft PR af
     assert.deepEqual(await deliver(input), first)
     assert.equal(posts, 1)
 
+    // The factory's own text comes from the saved patch, never from the workspace as it is now.
+    await mkdir(join(work, 'specs/CE-1'), { recursive: true })
+    await writeFile(join(work, 'specs/CE-1/PR.md'), '# [CE-1] Save the draft\n\n## Tests\n\nAll pass.\n')
+    git(work, 'add', '-N', 'specs')
+    await writeFile(patchPath, git(work, 'diff', '--binary', 'HEAD') + '\n')
+    await writeFile(join(work, 'specs/CE-1/PR.md'), 'later unapproved text\n')
+    const text = async (threadId, pullRequestFile) => {
+      let sent
+      const publish = createGitHubDelivery({ remoteFor: () => remote, async fetchImpl(url, options) {
+        if (url.pathname.includes('/compare/')) return Response.json({ status: 'identical', merge_base_commit: { sha: base } })
+        if (options.method === 'GET') return Response.json([])
+        sent = JSON.parse(options.body)
+        return Response.json({ draft: true, number: 10, base: { repo, ref: 'main' },
+          head: { repo, ref: sent.head, sha: git(remote, 'rev-parse', 'refs/heads/' + sent.head) } })
+      } })
+      await publish({ ...input, threadId, pullRequestFile })
+      return sent
+    }
+    const own = await text('thr_11111111-1234-1234-1234-123456789abc', 'specs/*/PR.md')
+    assert.equal(own.title, '[CE-1] Save the draft')
+    assert.match(own.body, /^## Tests\n\nAll pass\.\n\n/)
+    assert.match(own.body, /thr_11111111-1234/)
+    const plain = await text('thr_22222222-1234-1234-1234-123456789abc')
+    assert.equal(plain.title, 'Save draft')
+    assert.match(plain.body, /^Generated from ProcessRig/)
+
     const blockedThread = 'thr_fedcba98-1234-1234-1234-123456789abc'
     const blockedBranch = 'refs/heads/blackarc/' + blockedThread
     git(remote, 'update-ref', blockedBranch, base)
