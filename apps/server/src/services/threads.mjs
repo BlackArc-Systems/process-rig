@@ -422,10 +422,11 @@ export function createThreads(config, factories, store) {
       }
       if (thread.reviewToApply && thread.mode === 'model') {
         const review = thread.artifactReviews.find(({ id }) => id === thread.reviewToApply)
+        const returned = thread.state.history.flatMap(({ decisions }) => decisions).findLast(({ reviewId }) => reviewId === review.id)?.approved === false
         const before = new Map(review.versions[0].files.map(({ path, text }) => [path, text]))
         await applyReviewFiles(workspacePath(config.dataDir, thread.id), review.versions.at(-1).files.filter(({ path, text }) => before.get(path) !== text))
         signal.throwIfAborted()
-        thread = save({ ...thread, reviewToApply: null }, 'review.applied', 'Approved artifact revision applied')
+        thread = save({ ...thread, reviewToApply: null }, 'review.applied', returned ? 'Saved edits applied to the workspace' : 'Approved artifact revision applied')
       }
       if (thread.writebackToApply) {
         const { stageId, gateId } = thread.writebackToApply
@@ -974,7 +975,8 @@ export function createThreads(config, factories, store) {
     const pendingHere = Object.entries(thread.pendingWriteback ?? {}).filter(([, pending]) => pending.stageId === thread.stageId)
     const leavesStage = !(nextState.status === 'waiting' && nextState.stageId === thread.stageId)
     const next = fromState({ ...thread, directions,
-      ...(approved && thread.mode === 'model' && revision > 1 && { reviewToApply: review.id }),
+      // Work that goes back for rework starts from the saved edits too, but a returned revision is not an approved one.
+      ...(nextState.status !== 'rejected' && thread.mode === 'model' && revision > 1 && { reviewToApply: review.id }),
       ...(approved && pendingHere.length && leavesStage && { writebackToApply: { stageId: thread.stageId, gateId } }),
       ...(!approved && pendingHere.length && {
         pendingWriteback: Object.fromEntries(Object.entries(thread.pendingWriteback).filter(([, pending]) => pending.stageId !== thread.stageId)),

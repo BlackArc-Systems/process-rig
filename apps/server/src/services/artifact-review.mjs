@@ -87,6 +87,9 @@ async function changedPaths(repo, scope, withIgnored, signal) {
   return [...new Set(paths.flat())].sort()
 }
 
+// Installed packages and tool caches, which Git ignores in most projects.
+const installed = /(^|\/)(node_modules|bower_components|site-packages|\.?venv|\.[^/]*cache)\//
+
 // Files in review order. A workspace starts as a clean clone, so a Markdown file that Git ignores is the run's own work.
 // hidden paths and folders stay out: files that governance protects and an approved OpenSpec change.
 async function reviewPaths(repo, reviewFiles, hidden, signal) {
@@ -97,7 +100,7 @@ async function reviewPaths(repo, reviewFiles, hidden, signal) {
   }
   const [deliverables, documents] = await Promise.all([changedPaths(repo, ['deliverables/'], false, signal),
     changedPaths(repo, [':(glob,icase)**/*.md', ':(glob,icase)**/*.markdown'], true, signal)])
-  return [...deliverables, ...documents.filter((path) => !path.startsWith('deliverables/') && shown(path))]
+  return [...deliverables, ...documents.filter((path) => !path.startsWith('deliverables/') && !installed.test(path) && shown(path))]
 }
 
 /** The files for a new review, and the changed files that its limits left out. */

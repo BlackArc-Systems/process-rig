@@ -77,6 +77,8 @@ test('a declared review holds only the matching files that the run changed, in t
   await file('deliverables/table.csv', 'a,b\n')
   await file('src/new.js', 'code\n')
   await file('README.markdown', 'Read me\n')
+  // Installed packages and tool caches are not the run's documents.
+  for (const folder of ['node_modules/a', 'app/node_modules/b', '.venv/lib', 'lib/site-packages/c', '.pytest_cache']) await file(folder + '/README.md', 'Package\n')
   const paths = async (options) => (await collectReviewFiles({ repo, ...options })).files.map(({ path }) => path)
   assert.deepEqual(await paths(), ['deliverables/copy.md', 'deliverables/table.csv', '.claude/specs/card-1/NOTES.md', plan, spec,
     '.claude/specs/card-1/deep/SPEC.md', '.claude/specs/card-3/SPEC.md', '.claude/specs/kept/PLAN.md', 'README.markdown'])
@@ -227,6 +229,77 @@ test('with no settings, an edited Markdown file and an approval note reach the n
   assert.equal(done.events.find(({ type }) => type === 'gate.approved').data.directionId, direction.id)
   // The conversation shows it with the decision, so it is not placed a second time.
   assert.deepEqual([...notesByOutput(done)], [])
+})
+
+// draft writes the file, check has the gates and sends work back to draft, build comes last. No reviewFiles setting.
+async function reworkRun(t, reject = 'x-blackarc: { rejectTo: draft }') {
+  const drafts = []
+  const app = await setup(t, { yaml: `schemaVersion: '0.2.0'
+name: Rework
+repositories: []
+workerDefaults: { model: auto }
+blueprint:
+  worker: lead
+  start: { to: draft }
+  stages:
+    draft: { worker: maker, prompt: Draft the notes., to: check }
+    check:
+      worker: maker
+      prompt: Check the notes.
+      ${reject}
+      gates: { ok: { prompt: Good?, outputs: Approval }, sure: { prompt: Sure?, outputs: Approval } }
+      to: build
+    build: { worker: maker, prompt: Build from the notes., to: end }
+`, roles: { maker: ({ system, context, results }) => {
+    if (!system.includes('Draft the notes.')) return { content: 'Fine.' }
+    if (results.length) { if (context.priorStages.length) drafts.push(results[0]); return { content: 'Drafted.' } }
+    return context.priorStages.length ? call('read_file', { path: 'docs/notes.md' }) : call('write_file', { path: 'docs/notes.md', content: 'First draft.\n' })
+  } } })
+  const id = await app.start()
+  await app.settle(id)
+  const review = async () => (await app.request('/threads/' + id + '/review')).json()
+  const save = async (text) => {
+    const { id: reviewId, revision } = await review()
+    assert.equal((await app.put('/threads/' + id + '/review', { id: reviewId, revision, path: 'docs/notes.md', text })).status, 200)
+  }
+  const decide = async (decision, note = '') => {
+    const { gate } = await app.get(id)
+    const response = await app.request('/threads/' + id + '/gate', { gateId: gate.id, instance: gate.instance, decision, note })
+    assert.ok(response.ok, await response.clone().text())
+    return app.settle(id)
+  }
+  return { ...app, id, drafts, review, save, decide }
+}
+
+test('a second gate on the same stage shows the edit from the first one', async (t) => {
+  const { review, save, decide } = await reworkRun(t)
+  await save('Edited once.\n')
+  assert.equal((await decide('approve')).gate.id, 'sure')
+  assert.deepEqual((await review()).files, [{ path: 'docs/notes.md', text: 'Edited once.\n' }])
+})
+
+test('work returned for rework starts from the saved edits of every gate', async (t) => {
+  const { id, drafts, review, save, decide, request } = await reworkRun(t)
+  await save('Edited once.\n')
+  await save('Edited twice.\n')
+  const again = await decide('reject', 'Add a title.')
+  assert.equal(again.status, 'waiting')
+  assert.deepEqual(drafts, ['Edited twice.\n'])
+  assert.equal((await review()).files[0].text, 'Edited twice.\n')
+  await decide('approve')
+  await save('Edited at the second gate.\n')
+  await decide('reject', 'One more time.')
+  assert.deepEqual(drafts, ['Edited twice.\n', 'Edited at the second gate.\n'])
+  const { events } = await (await request('/threads/' + id)).json()
+  assert.deepEqual(events.filter(({ type }) => type === 'review.applied').map(({ message }) => message), Array(2).fill('Saved edits applied to the workspace'))
+})
+
+test('a rejection that ends the run applies nothing', async (t) => {
+  const { save, decide } = await reworkRun(t, '')
+  await save('Edited once.\n')
+  const done = await decide('reject', 'No.')
+  assert.equal(done.status, 'rejected')
+  assert.equal(done.events.some(({ type }) => type === 'review.applied'), false)
 })
 
 test('an approval without a note sends no direction, and neither does a gate that ends the run', async (t) => {

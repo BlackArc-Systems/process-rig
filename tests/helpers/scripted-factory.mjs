@@ -105,7 +105,7 @@ export async function setup(t, { yaml = factoryYaml(), roles, env, ...options })
     }
     assert.fail('Thread stopped at ' + current.status + ': ' + current.events.at(-1).message)
   }
-  const settle = (id) => until(id, ({ status }) => ['completed', 'failed', 'waiting', 'needs-input', 'canceled'].includes(status))
+  const settle = (id) => until(id, ({ status }) => ['completed', 'failed', 'waiting', 'needs-input', 'canceled', 'rejected'].includes(status))
   const start = async () => (await (await request('/threads', { title: 'Answers', prompt: 'Do the work.' })).json()).id
   return { dir, request, put, until, settle, start, seen, get, restart }
 }

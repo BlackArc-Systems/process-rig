@@ -438,7 +438,7 @@ This works in every factory with no setup. A review holds:
 
 1. The OpenSpec draft, at the gate that approves it.
 2. The changed text files under `deliverables/`.
-3. Every other Markdown file that the run changed, anywhere in the workspace. This includes files that Git ignores.
+3. Every other Markdown file that the run changed, anywhere in the workspace. This includes files that Git ignores, but not installed packages or tool caches such as `node_modules`.
 
 An edit goes to the file at its real path, so later stages read your text. If the run keeps a document in one place and a copy under `deliverables/`, edit the document that later stages read. Files that governance protects and an OpenSpec change that is already approved are left out. A review holds up to 40 files and 2 MiB, and it names changed files that did not fit.
 
@@ -472,7 +472,7 @@ The review then holds only the changed files that match, in this order. An OpenS
 
 ![Draft review panel with a revision selector, file picker, and Edit file button](assets/draft-review.webp)
 
-The runtime applies the approved revision to the working copy before the next stage. The **Artifacts** panel retains review history and lets you preview or download completed text deliverables. The Git patch reflects the accepted files.
+The runtime applies the approved revision to the working copy before the next stage. **Return for rework** applies your saved edits too, so the worker revises your text. A second gate on the same stage shows them as well. The **Artifacts** panel retains review history and lets you preview or download completed text deliverables. The Git patch reflects the accepted files.
 
 ### Respond to a worker or retry a stage
 
