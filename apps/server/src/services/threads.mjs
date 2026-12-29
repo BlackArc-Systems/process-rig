@@ -5,7 +5,7 @@ import { pinModel, resolveModel } from '../../../../packages/model-providers/src
 import { networkAllows, runtimeDenial } from '../../../../packages/factory-policy/src/index.mjs'
 import { repositoryPlan } from '../../../../packages/factory-policy/src/repositories.mjs'
 import { loadHookPolicies } from '../../../../packages/factory-policy/src/hooks.mjs'
-import { deliverPullRequest } from '../../../../packages/github-delivery/src/index.mjs'
+import { deliverPullRequest, startFromGitHub } from '../../../../packages/github-delivery/src/index.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -23,6 +23,7 @@ import { executeBehaviorStage, readDataValue } from './behavior-stage.mjs'
 import { callConnections } from '../../../../packages/behaviors/src/connections.mjs'
 import { answererFor, answerResult, escalationCause, keepAnswer, readAnswer, stageInputLimit } from './input-answers.mjs'
 import { approvalDirection, canSteer, carriedDirections, directionsFor, finishingPrivateStage, privateStagesFor } from './run-directions.mjs'
+import { describeRun } from './run-record.mjs'
 import { checkWorkspaceBindings, createWorkspaceRuntime, stageIsPrivate, stageProviders } from './workspace-runtime.mjs'
 
 export class HttpError extends Error {
@@ -406,6 +407,15 @@ export function createThreads(config, factories, store) {
     return thread
   }
 
+  // A project with a GitHub destination starts from GitHub, not from the copy on this host. A benchmark keeps its commit.
+  async function updateFromGitHub(thread, projectId, repo, signal) {
+    if (thread.benchmark || !networkAllows([thread.definition.governance?.networkPolicy], 'https://github.com')) return thread
+    const start = await startFromGitHub({ config: config.github, projectId, repo, signal, remoteFor: config.githubRemote })
+    if (!start) return thread
+    return save(projectId === thread.projectId ? { ...thread, startedFrom: start } : thread, 'workspace.updated',
+      'Started from the newest ' + start.base + ' on GitHub (' + start.commit.slice(0, 12) + ')', { projectId, ...start })
+  }
+
   async function execute(thread, run) {
     const { signal } = run.controller
     const modelConfig = thread.mode === 'model' ? config.model : null
@@ -481,6 +491,10 @@ export function createThreads(config, factories, store) {
             throw new Error(thread.benchmark?.commit
               ? 'Unable to prepare the benchmark workspace at its pinned commit.'
               : 'Unable to clone or initialize the Git workspace. Verify the configured repository and Git installation.')
+          }
+          thread = await updateFromGitHub(thread, thread.projectId, repo, signal)
+          for (const { id } of thread.repositoryCheckouts ?? []) {
+            if (id !== thread.projectId) thread = await updateFromGitHub(thread, id, attachmentPath(config.dataDir, thread.id, id), signal)
           }
           thread = { ...thread, workspaceReady: true }
           if (thread.definition.workspaces?.length) {
@@ -697,6 +711,7 @@ export function createThreads(config, factories, store) {
                 if (thread.repositoryCheckouts?.some(({ key }) => key === checkout.key)) continue
                 const directory = await prepareAttachedWorkspace(config.dataDir, thread.id, checkout.id,
                   config.projects[checkout.id], childSignal, checkout.commit)
+                thread = await updateFromGitHub(thread, checkout.id, directory, childSignal)
                 thread = { ...thread, repositoryCheckouts: [...(thread.repositoryCheckouts ?? []), checkout] }
                 attached.set(checkout.id, directory)
               }
@@ -833,7 +848,7 @@ export function createThreads(config, factories, store) {
         update('running', 'Publishing draft pull request')
         const pull = await deliverPullRequest({
           config: config.github, projectId: thread.projectId, threadId: thread.id, title: thread.title,
-          pullRequestFile: thread.definition.pullRequestFile, repo: workspacePath(config.dataDir, thread.id), patchPath: patchPath(thread.id), signal: controller.signal,
+          ...describeRun(thread, config), pullRequestFile: thread.definition.pullRequestFile, repo: workspacePath(config.dataDir, thread.id), patchPath: patchPath(thread.id), signal: controller.signal,
         })
         if (!controller.signal.aborted) update('completed', 'Draft pull request is ready', { pull })
       } catch (error) {

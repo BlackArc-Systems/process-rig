@@ -8,7 +8,9 @@ import { matchesFilePattern } from '../../ofs-loader/src/review-files.mjs'
 
 const exec = promisify(execFile)
 const apiBase = 'https://api.github.com/'
-const maxDescription = 60_000 // GitHub allows 65,536 characters
+// GitHub allows 65,536 characters in a description.
+const maxDescription = 45_000
+const maxRecord = 15_000
 const commitId = /^[a-f0-9]{40}$/
 const transientStatuses = new Set([408, 429, 500, 502, 503, 504])
 const defaultRemote = (repo) => 'https://github.com/' + repo + '.git'
@@ -66,7 +68,7 @@ export function readGitHubConfig(env, projects, { allowIncomplete = false } = {}
   return { token, destinations }
 }
 
-async function git(repo, args, signal, extraEnv = {}) {
+async function git(repo, args, signal, extraEnv = {}, timeout = 30_000) {
   const { stdout } = await exec('git', [
     '-c', 'core.hooksPath=/dev/null',
     '-c', 'credential.helper=',
@@ -75,7 +77,7 @@ async function git(repo, args, signal, extraEnv = {}) {
     '-c', 'protocol.ext.allow=never',
     ...args,
   ], {
-    cwd: repo, signal, timeout: 30_000, maxBuffer: 256 * 1024,
+    cwd: repo, signal, timeout, maxBuffer: 256 * 1024,
     env: {
       PATH: process.env.PATH,
       GIT_CONFIG_NOSYSTEM: '1',
@@ -125,7 +127,7 @@ async function pullRequestText(repo, { parent, commit }, pattern, signal) {
   const path = changed.split('\0').find((item) => item && matchesFilePattern(pattern, item))
   if (!path) return null
   const [first, ...rest] = (await git(repo, ['show', commit + ':' + path], signal)).split('\n')
-  return { title: first.replace(/^#+\s+/, ''), body: rest.join('\n').trim().slice(0, maxDescription) }
+  return { title: first.replace(/^#+\s+/, ''), body: rest.join('\n').trim() }
 }
 
 function authentication(token) {
@@ -226,8 +228,34 @@ function pullResult(pull, destination, branch, commit) {
   }
 }
 
+/**
+ * Moves a new workspace to the newest base branch on GitHub, with every other branch at origin/<branch>.
+ * The registered folder on the host does not change. Returns null for a project with no GitHub destination.
+ */
+export async function startFromGitHub({ config, projectId, repo, signal, remoteFor = defaultRemote }) {
+  const destination = config?.destinations.get(projectId)
+  if (!destination) return null
+  const { base } = destination
+  const credentials = authentication(config.token)
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await git(repo, ['fetch', '--quiet', '--prune', '--no-tags', '--no-recurse-submodules', '--no-auto-maintenance', '--',
+        remoteFor(destination.repo), '+refs/heads/*:refs/remotes/origin/*'], signal, credentials, 10 * 60_000)
+      await git(repo, ['checkout', '--quiet', '-B', base, 'refs/remotes/origin/' + base], signal, {}, 10 * 60_000)
+      return { ...destination, commit: await git(repo, ['rev-parse', 'HEAD^{commit}'], signal) }
+    } catch {
+      signal.throwIfAborted()
+      if (attempt === 2) {
+        throw new Error('Could not get the newest ' + base + ' branch of ' + destination.repo +
+          ' from GitHub, so the run did not start. Check the GitHub token and the connection, then run it again.')
+      }
+      await delay(500 * (attempt + 1), undefined, { signal })
+    }
+  }
+}
+
 export function createGitHubDelivery({ fetchImpl = fetch, remoteFor = defaultRemote } = {}) {
-  return async function deliverPullRequest({ config, projectId, threadId, title, pullRequestFile = 'deliverables/PR.md', repo, patchPath, signal }) {
+  return async function deliverPullRequest({ config, projectId, threadId, title, description = '', record = '', pullRequestFile = 'deliverables/PR.md', repo, patchPath, signal }) {
     const destination = config?.destinations.get(projectId)
     if (!destination) return null
     if (!/^thr_[a-f0-9-]{36}$/.test(threadId)) throw new Error('Invalid GitHub delivery thread ID')
@@ -271,8 +299,9 @@ export function createGitHubDelivery({ fetchImpl = fetch, remoteFor = defaultRem
           head: branch,
           base: destination.base,
           draft: true,
-          body: (text?.body ? text.body + '\n\n---\n\n' : '') +
-            'Generated from ProcessRig thread `' + threadId + '`. Review the changes and verification evidence before merging.',
+          body: [(text?.body || description).slice(0, maxDescription), record.slice(0, maxRecord),
+            'Generated from ProcessRig thread `' + threadId + '`. Review the changes and verification evidence before merging.']
+            .filter(Boolean).join('\n\n'),
         })
       } catch (error) {
         if (error.status === 422) {

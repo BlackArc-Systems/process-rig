@@ -939,13 +939,17 @@ BSF_GITHUB='{"sample":{"repo":"example/sample","base":"main"}}'
 > [!IMPORTANT]
 > Grant the token read and write permissions for Contents and Pull requests on the mapped repositories. The checked-out commit used for the thread must belong to the target base branch's history. [GitHub token permissions](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)
 
+### Start from GitHub
+
+A run on a mapped project fetches every branch from GitHub before the first stage. It starts on the newest `base` branch, and the other branches are at `origin/<branch>`. The registered folder does not change, and commits that are only in that folder are not in the run. A run that cannot reach GitHub fails before any work starts. A project with no mapping starts from its folder.
+
 ### Publish
 
 Open a completed, approved workflow thread with changes and choose **Publish draft pull request** in Artifacts. ProcessRig publishes the exported patch to `blackarc/<thread-id>` and opens a draft pull request. A failure leaves the patch available and exposes a retry action. Branch creation can trigger the repository's usual CI. [GitHub pull request API](https://docs.github.com/en/rest/pulls/pulls#create-a-pull-request)
 
 To publish eligible changes at completion in a factory, set `x-blackarc.githubDelivery: automatic` in its manifest. The default `manual` setting waits for the operator's Publish action.
 
-The factory can write the text of the pull request. When the change holds `deliverables/PR.md`, its first line is the title and the rest is the description. Use `x-blackarc.pullRequestFile` for another place, such as `docs/changes/*/PR.md`, where `*` matches inside one folder or file name. The file stays in the change, so a path for each request keeps a history in the repository. Without the file, the title is the thread title.
+The factory can write the text of the pull request. When the change holds `deliverables/PR.md`, its first line is the title and the rest is the description. Use `x-blackarc.pullRequestFile` for another place, such as `docs/changes/*/PR.md`, where `*` matches inside one folder or file name. The file stays in the change, so a path for each request keeps a history in the repository. Without the file, ProcessRig writes the description from the run: the request, the last result of each stage, and the questions that were answered. Every pull request also has a run record: the request or card, the branch and commit it started from, your messages, and each approval with its note. Nothing from a stage with a private workspace goes in.
 
 **Run again** starts the new run with the messages and gate notes from the earlier one. Clear the box in the dialog to leave them out. Through the API, send `{"messages": false}`.
 
