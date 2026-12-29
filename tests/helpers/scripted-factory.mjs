@@ -60,7 +60,7 @@ export async function writeFactory(t, yaml, { decider = '', files = {} } = {}) {
 }
 
 // roles.maker(turn) and roles.decider(turn) script the two workers. The lead records what it reads and ends.
-export async function setup(t, { yaml = factoryYaml(), roles, ...options }) {
+export async function setup(t, { yaml = factoryYaml(), roles, env, ...options }) {
   const { dir, factory } = await writeFactory(t, yaml, options)
   const seen = { answers: [], leads: [], deciders: [], starts: 0 }
   const model = createServer(async (request, response) => {
@@ -87,13 +87,14 @@ export async function setup(t, { yaml = factoryYaml(), roles, ...options }) {
     response.end(JSON.stringify({ choices: [{ message }], usage: { prompt_tokens: 7, completion_tokens: 3 } }))
   }).listen(0, '127.0.0.1')
   await once(model, 'listening')
-  const open = () => startServer(readConfig({ BSF_DATA_DIR: join(dir, 'data'), BSF_FACTORY_DIR: factory, BSF_PORT: '0',
+  const open = () => startServer(readConfig({ BSF_DATA_DIR: join(dir, 'data'), BSF_FACTORY_DIR: factory, BSF_PORT: '0', ...env,
     BSF_PROVIDERS: JSON.stringify({ fixture: { type: 'openai', baseUrl: 'http://127.0.0.1:' + model.address().port, defaultModel: 'fixture' } }) }))
   let app = await open()
   const restart = async () => { await app.close(); app = await open() }
   t.after(async () => { await app.close(); model.closeAllConnections(); await new Promise((done) => model.close(done)) })
-  const request = (path, body) => fetch('http://127.0.0.1:' + app.server.address().port + '/api/v1' + path, body && {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const request = (path, body, method = 'POST') => fetch('http://127.0.0.1:' + app.server.address().port + '/api/v1' + path, body && {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const put = (path, body) => request(path, body, 'PUT')
   const get = async (id) => (await request('/threads/' + id)).json()
   async function until(id, check) {
     let current
@@ -104,7 +105,7 @@ export async function setup(t, { yaml = factoryYaml(), roles, ...options }) {
     }
     assert.fail('Thread stopped at ' + current.status + ': ' + current.events.at(-1).message)
   }
-  const settle = (id) => until(id, ({ status }) => ['completed', 'failed', 'waiting', 'needs-input', 'canceled'].includes(status))
+  const settle = (id) => until(id, ({ status }) => ['completed', 'failed', 'waiting', 'needs-input', 'canceled', 'rejected'].includes(status))
   const start = async () => (await (await request('/threads', { title: 'Answers', prompt: 'Do the work.' })).json()).id
-  return { request, until, settle, start, seen, get, restart }
+  return { dir, request, put, until, settle, start, seen, get, restart }
 }

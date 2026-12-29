@@ -7,6 +7,7 @@ export function notesByOutput({ outputs, answeredInputs = [], directions = [] })
   const notes = answeredInputs.map((answer) => ({ time: answer.time, note: { answer },
     at: position(outputs.findIndex((output, index) => index >= answer.turn && output.stageId === answer.stageId)) }));
   for (const direction of directions) {
+    if (direction.gateId) continue; // An approval note shows with its decision.
     const answered = notes.filter(({ note, time }) => note.answer && time <= direction.time).map(({ at }) => at);
     notes.push({ time: direction.time, note: { direction },
       at: Math.max(direction.turn < outputs.length ? direction.turn : Infinity, ...answered) });

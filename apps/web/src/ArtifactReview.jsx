@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { Suspense, lazy, useEffect, useState } from "react";
 import { ArrowDownToLine, Check, CircleAlert, Clock3, FileText, History, PenLine, RefreshCw, Save } from "lucide-react";
 import { request } from "./client";
 import "./artifact-review.css";
@@ -6,6 +6,13 @@ import "./artifact-review.css";
 const markdown = /\.(?:md|markdown)$/i;
 const dateLabel = time => time ? new Date(time).toLocaleString() : "";
 const sourceLabels = { worker: "Worker", agent: "Worker", generated: "Worker", operator: "Operator", human: "Operator", revision: "Worker revision" };
+
+function TextEditor({ text, onChange, disabled, label }) {
+  return <textarea defaultValue={text} onChange={event => onChange(event.target.value)} spellCheck={false} aria-label={label} disabled={disabled}/>;
+}
+
+// The rich editor loads on the first edit. If it cannot load, the file is still editable as text.
+const RichEditor = lazy(() => import("./RichEditor").catch(() => ({ default: TextEditor })));
 
 function DocumentPreview({ text, formatted, renderMarkdown }) {
   if (!text) return <p className="ar-empty">This document is empty.</p>;
@@ -60,6 +67,7 @@ export default function ArtifactReview({ endpoint, reviewId, summary, onUpdated,
   const older = record && record.revision !== record.latestRevision;
   const replaced = Boolean(record && summary && summary.id !== record.id);
   const staleVersion = Boolean(record && summary?.id === record.id && summary.revision > record.latestRevision);
+  const Editor = markdown.test(file?.path) ? RichEditor : TextEditor;
   const canEdit = Boolean(file && record?.canEdit && !older && !replaced && !staleVersion && !summary?.pending);
 
   useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
@@ -137,6 +145,7 @@ export default function ArtifactReview({ endpoint, reviewId, summary, onUpdated,
     {replaced && <p className="ar-warning">This review belongs to an earlier gate. Open the current gate to edit its draft.</p>}
     {staleVersion && !replaced && <p className="ar-warning">Revision {summary.revision} is now available. Load the latest revision to review it.</p>}
     <VersionDetails record={record}/>
+    {record.omitted && <p className="ar-warning">{record.omitted.count} more changed {record.omitted.count === 1 ? "file is" : "files are"} over the size or count limit of a review and not shown here: {record.omitted.paths.join(", ")}{record.omitted.count > record.omitted.paths.length && " and others"}.</p>}
     {error && <p className="error" role="alert"><CircleAlert size={16}/>{error}</p>}
     {notice && <p className="ar-notice" role="status"><Check size={16}/>{notice}</p>}
     {loading ? <p role="status">Loading revision…</p> : file ? <>
@@ -149,8 +158,9 @@ export default function ArtifactReview({ endpoint, reviewId, summary, onUpdated,
         }}><PenLine size={15}/> Edit file</button>}
       </div>
       {draft !== null ? <form className="ar-editor" onSubmit={save}>
-        <label><span className="sr-only">Edit {file.path}</span><textarea value={draft} onChange={event => setDraft(event.target.value)}
-          spellCheck={false} aria-label={`Edit ${file.path}`} disabled={saving}/></label>
+        <Suspense fallback={<p role="status">Loading editor…</p>}>
+          <Editor text={file.text} onChange={setDraft} disabled={saving} label={`Edit ${file.path}`}/>
+        </Suspense>
         <div className="ar-actions">
           <button type="button" className="secondary" disabled={saving} onClick={copyDraft}>Copy draft</button>
           <button type="button" className="secondary" disabled={saving} onClick={() => { setDraft(null); setError(""); setNotice(""); }}>

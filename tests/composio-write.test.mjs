@@ -90,6 +90,10 @@ test('gate approval covers only the exact values of one approved file', () => {
     { to_number: '+15552223333', body: 'Hi Luis. Come see the shop.' }, { to_number: '+15552223333' },
     { to_number: '+15552223333', body: '' }, { to_number: '+15552223333', body: '# Text' }, { to_number: '+15552223333', body: '+15552223333' },
   ]) assert.throws(() => check(args), /one approved file/)
+  // Other Markdown in the review is there to read and edit. Only the deliverable approves a value.
+  const review = (path, more) => ({ ...thread([yes]), artifactReviews: [{ id: 'r1', ...more, versions: [{ revision: 1, files: [{ path, text: approved }] }] }] })
+  assert.equal(writeApproval(binding, review('docs/notes.md')), null)
+  for (const allowed of [review('deliverables/text.md'), review('docs/notes.md', { reviewFiles: ['docs/*.md'] })]) writeApproval(binding, allowed)({ to_number: '+15552223333', body })
 })
 
 test('preapproved texts only answer the person who wrote in, and never after an opt-out', () => {

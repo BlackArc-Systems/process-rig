@@ -16,6 +16,8 @@ What changed in each release, newest first.
 
 ## Unreleased
 
+- **Edit what you approve.** At every gate, a review holds the changed deliverables and every other Markdown file the run changed. Markdown opens in a rich text editor, and your edit goes to the real file, also when you return the work for rework. `x-blackarc.reviewFiles` can choose the files.
+- **A note goes through when you approve.** The next workers read an approval note as your message to the run.
 - **Steer a running workflow.** A message box on a queued or running workflow sends a new direction to the current worker and every later one. The stage does not start again.
 - **Workers on Pi.** Pi runs every worker in every factory. Long conversations are summarized instead of failing. ProcessRig still runs every tool under the factory's rules.
 - **A shell for workers.** `bash` runs commands in a locked container that lasts for the stage, and `edit_file` changes several pieces of a file at once. Both must be listed in `tools`.

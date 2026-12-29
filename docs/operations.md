@@ -427,16 +427,52 @@ In the software starter, the first stage uses your request and any attached requ
 
 ![A thread paused at an approval gate with a Review draft button and a decision note field](assets/thread-approval-gate.webp)
 
-1. At an approval gate, select **Review draft** to inspect the OpenSpec draft or changed text deliverables.
+1. At an approval gate, select **Review and edit** to open the files that the run changed. The button reads **Review draft** when there is no file to edit.
 2. Select a file, choose **Edit file**, and select **Save revision** to keep a new version. Use the revision selector to view older versions.
-3. If you want the worker to revise the draft, enter feedback at the gate and choose **Request changes**.
-4. When the worker returns, review the new version and explicitly approve it to advance.
+3. If you want the work changed first, describe the change in the gate note. Choose **Return for rework** to send it back to an earlier stage, or **Request changes** to have the worker revise the draft at this gate.
+4. When the work returns, review the new version and explicitly approve it to advance.
 
 A failed revision returns to the previous draft.
 
+This works in every factory with no setup. A review holds:
+
+1. The OpenSpec draft, at the gate that approves it.
+2. The changed text files under `deliverables/`.
+3. Every other Markdown file that the run changed, anywhere in the workspace. This includes files that Git ignores, but not installed packages or tool caches such as `node_modules`.
+
+An edit goes to the file at its real path, so later stages read your text. If the run keeps a document in one place and a copy under `deliverables/`, edit the document that later stages read. Files that governance protects and an OpenSpec change that is already approved are left out. A review holds up to 40 files and 2 MiB, and it names changed files that did not fit.
+
+A Markdown file opens in a rich text editor with headings, bold, italic, lists, checklists, tables, links and code. Parts you do not change stay byte for byte the same in the file. Front matter, comments, HTML and other parts with no safe rich form show as source text, and you can edit that text. Other file types open as plain text.
+
+#### Approve with a note
+
+A note that you approve with goes to every later worker, and to the answering worker, as a [message to the running workflow](#change-the-direction-of-a-running-workflow). It wins over the spec or plan where they differ. It never approves another gate, and it changes no tool, path or rule. The conversation shows the note with your decision and says whether a worker received it.
+
+- At the last step of a run, no worker follows. The note stays with your decision.
+- When the stage at the gate uses a private workspace, the note stays with that stage, and later workers do not get it as a message.
+
+#### Choose the review files
+
+A factory can choose and order the files in a review. This is optional. Name them on the gate stage:
+
+```yaml
+approve-spec:
+  worker: writer
+  prompt: Summarize the spec for approval.
+  gates:
+    spec: { prompt: Approve the spec?, outputs: Approval }
+  x-blackarc:
+    reviewFiles:
+      - .claude/specs/*/SPEC.md
+      - .claude/specs/*/PLAN.md
+  to: build
+```
+
+The review then holds only the changed files that match, in this order. An OpenSpec draft still comes first at its own gate. List 1 to 20 paths relative to the workspace. `*` matches inside one folder or file name. Absolute paths, `..`, `.git`, `**` and backslashes are refused.
+
 ![Draft review panel with a revision selector, file picker, and Edit file button](assets/draft-review.webp)
 
-The runtime applies the approved revision to the working copy before the next stage. The **Artifacts** panel retains review history and lets you preview or download completed text deliverables. The Git patch reflects the accepted files.
+The runtime applies the approved revision to the working copy before the next stage. **Return for rework** applies your saved edits too, so the worker revises your text. A second gate on the same stage shows them as well. The **Artifacts** panel retains review history and lets you preview or download completed text deliverables. The Git patch reflects the accepted files.
 
 ### Respond to a worker or retry a stage
 
@@ -587,7 +623,7 @@ x-blackarc:
 | Setting | Meaning |
 | --- | --- |
 | `stages` | Required. The worker stages that are offered the tool. Bind the same tool again for other stages if they need a different approval. |
-| `approval: {gate: <id>}` | The latest decision at that gate must be an approval. Every field must match one approved `deliverables/` file. |
+| `approval: {gate: <id>}` | The latest decision at that gate must be an approval. Every field must match one approved `deliverables/` file, or one file that the gate stage names in `x-blackarc.reviewFiles`. |
 | `approval: {preapproved: {field, replyTo, texts}}` | For replies to an event. `replyTo` must equal the sender in the event's `contextPath`, the `field` text must be one of `texts`, and a run sends one. An opt-out word such as STOP blocks the reply. |
 | `approval: none` | Allowed only for tools that stay inside the business, such as a sheet row. |
 | `fields` | The arguments a worker can fill. All others are hidden and refused. |
