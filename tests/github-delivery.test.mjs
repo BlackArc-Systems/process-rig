@@ -81,7 +81,7 @@ test('delivery publishes only the saved patch and recovers a created draft PR af
     git(work, 'add', '-N', 'specs')
     await writeFile(patchPath, git(work, 'diff', '--binary', 'HEAD') + '\n')
     await writeFile(join(work, 'specs/CE-1/PR.md'), 'later unapproved text\n')
-    const text = async (threadId, pullRequestFile) => {
+    const text = async (threadId, pullRequestFile, more) => {
       let sent
       const publish = createGitHubDelivery({ remoteFor: () => remote, async fetchImpl(url, options) {
         if (url.pathname.includes('/compare/')) return Response.json({ status: 'identical', merge_base_commit: { sha: base } })
@@ -90,7 +90,7 @@ test('delivery publishes only the saved patch and recovers a created draft PR af
         return Response.json({ draft: true, number: 10, base: { repo, ref: 'main' },
           head: { repo, ref: sent.head, sha: git(remote, 'rev-parse', 'refs/heads/' + sent.head) } })
       } })
-      await publish({ ...input, threadId, pullRequestFile })
+      await publish({ ...input, ...more, threadId, pullRequestFile })
       return sent
     }
     const own = await text('thr_11111111-1234-1234-1234-123456789abc', 'specs/*/PR.md')
@@ -100,6 +100,10 @@ test('delivery publishes only the saved patch and recovers a created draft PR af
     const plain = await text('thr_22222222-1234-1234-1234-123456789abc')
     assert.equal(plain.title, 'Save draft')
     assert.match(plain.body, /^Generated from ProcessRig/)
+    assert.match((await text('thr_33333333-1234-1234-1234-123456789abc', undefined, { description: 'What was done', record: '## Run record' })).body,
+      /^What was done\n\n## Run record\n\nGenerated/)
+    assert.match((await text('thr_44444444-1234-1234-1234-123456789abc', 'specs/*/PR.md', { description: 'Not used', record: '## Run record' })).body,
+      /^## Tests\n\nAll pass\.\n\n## Run record\n\nGenerated/)
 
     const blockedThread = 'thr_fedcba98-1234-1234-1234-123456789abc'
     const blockedBranch = 'refs/heads/blackarc/' + blockedThread
