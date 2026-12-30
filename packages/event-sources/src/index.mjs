@@ -2,7 +2,7 @@ const profileId = /^[a-z][a-z0-9_-]{0,62}$/
 const envKey = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/
 const segment = /^[A-Za-z0-9_$-]+$/
 const privateKey = /^(?:authorization|cookie|set-cookie|(?:access|refresh|bearer|id)[_-]?token|(?:client|api)[_-]?secret|api[_-]?key|password|credentials?)$/i
-const jiraPath = '/rest/api/3/search/jql'
+export const jiraPath = '/rest/api/3/search/jql'
 
 function isRecord(value) {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value))

@@ -6,6 +6,7 @@ import { openSecrets } from './services/secrets.mjs'
 import { createSecrets } from '../../../packages/secrets/src/index.mjs'
 import { openIntegrationSettings } from './services/integration-settings.mjs'
 import { createAutomationScheduler } from './services/automations.mjs'
+import { createTicketUpdates } from './services/ticket-updates.mjs'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { mkdir, readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -278,6 +279,7 @@ export async function startServer(config = readConfig()) {
       } finally { await client.close() }
     },
   })
+  const tickets = createTicketUpdates({ config, factories, threads, store })
   const tokenHash = config.token && hash(config.token)
   const sessions = new Map()
   const streams = new Map()
@@ -673,6 +675,7 @@ export async function startServer(config = readConfig()) {
       try {
         await stopped
         await stoppingScheduler
+        await tickets.close()
         await evaluations.close()
         await threads.close()
       } finally {

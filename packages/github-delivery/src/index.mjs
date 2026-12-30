@@ -316,3 +316,8 @@ export function createGitHubDelivery({ fetchImpl = fetch, remoteFor = defaultRem
 }
 
 export const deliverPullRequest = createGitHubDelivery()
+
+export async function readPullRequest({ config, pull, signal, fetchImpl = fetch }) {
+  const { state, merged } = await requestGitHub(fetchImpl, config.token, 'repos/' + pull.repo + '/pulls/' + pull.number, signal)
+  return { state, merged: merged === true }
+}
