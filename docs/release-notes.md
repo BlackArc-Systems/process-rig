@@ -29,6 +29,7 @@ What changed in each release, newest first.
 - **Readable results.** Questions, answers and other typed results show as headings, lists and labels, not JSON.
 - **Clearer trace.** Each file tool shows its file or search text, and the reason when it fails.
 - **Run again.** A finished run can start again with the same request or card and the current factory. Your messages and gate notes go with it.
+- **Jira follows the pull request.** With `x-blackarc.ticketUpdates`, the ticket gets the pull request link and a new status when the pull request is created, and another status when it is merged.
 - **The factory writes its pull request text.** `deliverables/PR.md`, or the file in `x-blackarc.pullRequestFile`, becomes the title and description. Without it, ProcessRig describes the run. Every pull request has a run record with your messages and approvals.
 - **Runs start from GitHub.** A run on a mapped project fetches every branch first and starts on the newest base branch.
 - **Optional behavior inputs.** A run with no event leaves out an input that the behavior does not require.

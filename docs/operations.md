@@ -951,6 +951,19 @@ To publish eligible changes at completion in a factory, set `x-blackarc.githubDe
 
 The factory can write the text of the pull request. When the change holds `deliverables/PR.md`, its first line is the title and the rest is the description. Use `x-blackarc.pullRequestFile` for another place, such as `docs/changes/*/PR.md`, where `*` matches inside one folder or file name. The file stays in the change, so a path for each request keeps a history in the repository. Without the file, ProcessRig writes the description from the run: the request, the last result of each stage, and the questions that were answered. Every pull request also has a run record: the request or card, the branch and commit it started from, your messages, and each approval with its note. Nothing from a stage with a private workspace goes in.
 
+A run that came from a Jira ticket can keep the ticket in step with its pull request:
+
+```yaml
+x-blackarc:
+  ticketUpdates:
+    pullRequestCreated: [In Review, In Progress]
+    pullRequestMerged: Done
+```
+
+When the draft pull request is created, ProcessRig adds a comment with the link and moves the ticket. When the pull request is merged, it moves the ticket again. Each moment takes one status or a list; the first status that the ticket can move to is used. Either moment can be left out. ProcessRig checks open pull requests every 5 minutes. A pull request that is closed without a merge leaves the ticket as it is.
+
+ProcessRig uses the Jira and GitHub connections in Settings. The Jira account needs permission to add comments and move tickets. The setting is read from the factory as it is now, so it also applies to pull requests that are still open. A problem is shown once in the run's timeline and is tried again at the next check.
+
 **Run again** starts the new run with the messages and gate notes from the earlier one. Clear the box in the dialog to leave them out. Through the API, send `{"messages": false}`.
 
 ## Author a blueprint

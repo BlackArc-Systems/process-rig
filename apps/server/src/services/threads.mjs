@@ -1215,7 +1215,7 @@ export function createThreads(config, factories, store) {
 
   requestPump()
   return {
-    workspaceChangeset,
+    workspaceChangeset, record: save,
     changes, create, createBenchmark, gate, cancel, get, message, patch, spec, retryDelivery, deliverable,
     respondToInput, retryStage, runAgain, failedPatch,
     getReview, editReview, requestReviewChanges,

@@ -4,6 +4,7 @@ import { normalizeSchedules, normalizePoll } from '../../automation/src/index.mj
 import { providerId } from '../../model-providers/src/config.mjs';
 import { readAnswerSetting } from './answer-input.mjs';
 import { readReviewFiles, validFilePattern } from './review-files.mjs';
+import { readTicketUpdates } from './ticket-updates.mjs';
 import { webToolNames } from '../../model-providers/src/web.mjs';
 import { normalizeHttpToolIds } from '../../http-tools/src/index.mjs';
 import { normalizeComposioBindings } from '../../composio/src/index.mjs';
@@ -191,6 +192,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
   if (pullRequestFile !== undefined && !validFilePattern(pullRequestFile)) {
     throw new Error('factory.yaml: x-blackarc.pullRequestFile must be a relative file path. * matches inside one folder or file name');
   }
+  const ticketUpdates = readTicketUpdates(extension.ticketUpdates);
   const projects = extension.projects;
   if (projects !== undefined && (!Array.isArray(projects) || projects.some((id) => typeof id !== 'string' ||
     !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(id)))) {
@@ -568,5 +570,5 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
   governance.workerPolicies = workers.map(({ id, runner, networkPolicy, secretNames, hooks, tools }) => ({ id, runner, networkPolicy, secretNames, hooks, tools }));
   return { name: manifest.name, version: manifest.schemaVersion, digest, blueprints, workers, skills, tools: toolIds, runnerTools,
     projects, workspaces, repositories: repositories.entries, composio, mcp, customTools, automations, systemPrompt, governance, runners, webhooks, scorers, suites, imports,
-    dynamicWorkers: !blueprint, evaluationDefaults: { model: manifest.scorerDefaults?.model }, githubDelivery: extension.githubDelivery, ...(pullRequestFile && { pullRequestFile }) };
+    dynamicWorkers: !blueprint, evaluationDefaults: { model: manifest.scorerDefaults?.model }, githubDelivery: extension.githubDelivery, ...(pullRequestFile && { pullRequestFile }), ...(ticketUpdates && { ticketUpdates }) };
 }
