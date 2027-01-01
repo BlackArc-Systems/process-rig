@@ -1,9 +1,0 @@
-.motion-study { background: #f7faff; }
-.study-main { max-width: 920px; padding-bottom: clamp(3rem, 9vw, 6rem); }
-.study-main section { padding-top: clamp(2.6rem, 7vw, 5.2rem); }
-.study-main h1 { font: 650 clamp(2.75rem, 7vw, 5.2rem)/.96 var(--display); letter-spacing: -.067em; }
-.study-main h2 { font-size: clamp(2.45rem, 5.4vw, 4rem); }
-.study-lead { margin-top: .75rem; color: var(--muted); }
-.study-floor { margin-top: clamp(1rem, 3vw, 2rem); }
-.study-screen { margin-top: 1.5rem; border-top: 1px solid var(--line); }
-.study-screen [data-screen-film] { margin-top: .8rem; }

@@ -59,7 +59,7 @@ The bundled coding factory provides Plumb, Rivet, and Folio. Add a specialist or
 
 ![An animated sample workspace opens the OpenSpec artifact, requests a change, shows the revision diff, approves version 2, and opens the resulting CSV.](docs/assets/readme-review-flow.gif)
 
-The animations are scripted product-site examples. Run the interactive versions from this repository with `npm run dev:site`, then open [the product site](http://127.0.0.1:4176/). The workspace screenshots below come from the running application.
+The animations are scripted product-site examples. The workspace screenshots below come from the running application.
 
 </details>
 
@@ -188,7 +188,6 @@ ProcessRig runs as a Node.js control plane with a browser workspace and a local 
 | [`packages/engine`](packages/engine/) and [`packages/harness-api`](packages/harness-api/) | Workflow routing, worker runtime, tool calls, and checkpoints |
 | [`packages/sandbox`](packages/sandbox/) and [`packages/run-store`](packages/run-store/) | Verification and behavior runners, SQLite state |
 | [`factories/`](factories/) and [`behaviors/`](behaviors/) | Bundled workflows and reusable deterministic jobs |
-| [`apps/site`](apps/site/) | Buildable product site and interactive illustrations |
 
 [Architecture diagram](docs/assets/architecture.svg) · [Run lifecycle](docs/assets/run-lifecycle.svg) · [Thread states](docs/assets/thread-states.svg)
 
@@ -206,7 +205,6 @@ Use [`.env.example`](.env.example) to configure the host and port, bind reposito
 npm run validate      # Validate bundled factory definitions
 npm test              # Run the application tests
 npm run build         # Build the workspace application
-npm run build:site    # Build the separate product site
 ```
 
 ## Documentation

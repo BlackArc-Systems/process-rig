@@ -9,8 +9,6 @@
   },
   "scripts": {
     "build": "vite build apps/web",
-    "build:site": "vite build apps/site",
-    "dev:site": "vite apps/site --host 127.0.0.1 --port 4176 --strictPort",
     "start": "node --env-file-if-exists=.env apps/server/src/index.mjs",
     "dev": "npm run build && npm start",
     "validate": "node apps/cli/src/index.mjs validate",
