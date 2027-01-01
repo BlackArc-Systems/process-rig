@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ArrowRight, ChevronDown, GitBranch, Plus } from "lucide-react";
 import { request } from "./client";
+import RepositoryForm from "./RepositoryForm";
 import "./operations-pages.css";
 
 const outcomes = [
@@ -38,15 +39,20 @@ export function projectMatches(run, project) {
 
 export function Projects({ factory, runs, start, refresh }) {
   const [editing, setEditing] = useState(null);
+  const [addingRepository, setAddingRepository] = useState(false);
+  const [repositoryId, setRepositoryId] = useState("");
+  const [addedRepositories, setAddedRepositories] = useState([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const projects = new Map((factory.managedProjects ?? []).map((project) => [project.id, project]));
-  const repositories = factory.projectRepositories ?? factory.projects;
-  const repositoryNames = new Map(repositories.map(({ id, name }) => [id, name]));
+  const repositoryNames = new Map([...addedRepositories, ...(factory.projectRepositories ?? factory.projects)]
+    .map(({ id, name }) => [id, name]));
 
   function edit(project) {
     setError("");
     setEditing(project);
+    setRepositoryId(project?.repositoryId ?? "");
+    setAddingRepository(false);
   }
 
   async function save(event) {
@@ -77,21 +83,31 @@ export function Projects({ factory, runs, start, refresh }) {
     {editing && <form className="panel project-form" key={editing.id ?? "new"} onSubmit={save}>
       <h2>{editing.id ? "Edit project" : "New project"}</h2>
       <label>Project name<input name="name" required maxLength={100} defaultValue={editing.name} disabled={busy} autoFocus/></label>
-      <label>Starting workspace<select name="repositoryId" defaultValue={editing.repositoryId ?? ""} disabled={busy}>
+      <label>Starting workspace<select name="repositoryId" value={repositoryId} onChange={(event) => setRepositoryId(event.target.value)}
+        disabled={busy || addingRepository}>
         <option value="">Empty workspace</option>
         {editing.repositoryId && !repositoryNames.has(editing.repositoryId) &&
           <option value={editing.repositoryId} disabled>{editing.repositoryId} (unavailable)</option>}
-        <optgroup label="Registered repositories">
-          {repositories.map(({ id, name }) => <option key={id} value={id}>{name === id ? id : name + " (" + id + ")"}</option>)}
-        </optgroup>
+        {repositoryNames.size > 0 && <optgroup label="Registered repositories">
+          {[...repositoryNames].map(([id, name]) => <option key={id} value={id}>{name === id ? id : name + " (" + id + ")"}</option>)}
+        </optgroup>}
       </select></label>
       <p>Each run starts in its own folder. A repository supplies the starting files.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="ops-actions">
-        <button className="secondary" type="button" onClick={() => edit(null)} disabled={busy}>Cancel</button>
-        <button className="primary" type="submit" disabled={busy}>{busy ? "Saving…" : "Save project"}</button>
+        <button className="secondary" type="button" onClick={() => setAddingRepository(true)} disabled={busy || addingRepository}><Plus size={15}/> Add repository</button>
+        <button className="secondary" type="button" onClick={() => edit(null)} disabled={busy || addingRepository}>Cancel</button>
+        <button className="primary" type="submit" disabled={busy || addingRepository}>{busy ? "Saving…" : "Save project"}</button>
       </div>
     </form>}
+    {addingRepository && <RepositoryForm className="panel project-form" onCancel={() => setAddingRepository(false)}
+      onRegistered={(repository) => {
+        setAddedRepositories((previous) => [...previous, repository]);
+        setRepositoryId(repository.id);
+        setAddingRepository(false);
+        setError("");
+        refresh();
+      }}/>}
     <div className="ops-grid">{[...projectOptions(factory, runs)].map(([id, name]) => {
       const project = projects.get(id);
       const projectRuns = runs.filter((run) => projectOf(run) === id);

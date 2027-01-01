@@ -1,12 +1,14 @@
 import React, { useState } from "react";
 import { KeyRound, Plug } from "lucide-react";
 
+export const connection = {
+  name: "Jira Cloud", Icon: Plug,
+  description: "Make matching Jira issues available as a read-only automation feed.",
+};
+
 export default function JiraSettings({ data: jira, busy, save }) {
   const [editing, edit] = useState(false);
-  return <section className="pc-panel" aria-label="Jira settings">
-    <div className="pc-header"><span className="pc-mark"><Plug size={19} aria-hidden="true"/></span><div>
-      <h2>Jira Cloud</h2><p>Make matching Jira issues available as a read-only automation feed.</p>
-    </div></div>
+  return <>
     <div className="pc-row">
       <span className="pc-connection-mark"><KeyRound size={16}/></span>
       <div className="pc-label"><strong>{jira.site || "Jira intake"}</strong>
@@ -34,6 +36,6 @@ export default function JiraSettings({ data: jira, busy, save }) {
         <button type="submit" className="primary" disabled={busy}>{busy ? "Testing…" : "Test and save"}</button>
       </div>
     </form>}
-  </section>;
+  </>;
 }
 

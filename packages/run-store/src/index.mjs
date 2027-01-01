@@ -17,6 +17,10 @@ export function openRunStore(path) {
       id TEXT PRIMARY KEY,
       document TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS repositories (
+      id TEXT PRIMARY KEY,
+      path TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS threads (
       id TEXT PRIMARY KEY,
       status TEXT NOT NULL,
@@ -125,6 +129,8 @@ export function openRunStore(path) {
   const projects = db.prepare("SELECT document FROM projects ORDER BY json_extract(document, '$.name') COLLATE NOCASE, id")
   const createProject = db.prepare('INSERT INTO projects (id, document) VALUES (?, ?)')
   const updateProject = db.prepare('UPDATE projects SET document = ? WHERE id = ?')
+  const repositories = db.prepare('SELECT id, path FROM repositories ORDER BY id')
+  const createRepository = db.prepare('INSERT INTO repositories (id, path) VALUES (?, ?)')
 
   function save(thread, type, message, data, jobs = [], finishedJob) {
     const time = new Date().toISOString()
@@ -153,6 +159,8 @@ export function openRunStore(path) {
     projects: () => projects.all().map(unpack),
     createProject: (entry) => createProject.run(entry.id, JSON.stringify(entry)),
     updateProject: (entry) => updateProject.run(JSON.stringify(entry), entry.id),
+    repositories: () => repositories.all(),
+    createRepository: (id, path) => createRepository.run(id, path),
     pendingJobs: () => pendingJobs.all().map((row) => ({ ...unpack(row), id: row.id, parentId: row.thread_id })),
     hookTreeSize: (id) => sizeOfHookTree.get(id).count,
     jobCount: (id) => countJobs.get(id).count,

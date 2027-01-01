@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import Ajv from 'ajv'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import packageInfo from '../../../package.json' with { type: 'json' }
 
 const profileId = /^[a-z][a-z0-9_-]{0,62}$/
 const toolName = /^[A-Za-z0-9_.:-]{1,128}$/
@@ -188,7 +189,7 @@ export async function loadMcpTools(config, bindings = {}, signal, fetchImpl = fe
     })
   try {
     const groups = await Promise.all(allowed.map(async ({ profile, names }) => {
-      const client = new Client({ name: 'processrig', version: '0.6.0' }, {
+      const client = new Client({ name: packageInfo.name, version: packageInfo.version }, {
         versionNegotiation: { mode: 'auto' },
         listMaxPages: 4,
       })

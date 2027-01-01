@@ -399,7 +399,8 @@ function GovernancePage({ factory, view }) {
 }
 
 function SettingsPage({ view, refresh, brand, changeBrand }) {
-  const section = ["jira", "composio", "github"].includes(view) ? "connections" :
+  const initialConnection = ["jira", "composio", "github"].includes(view) ? view : null;
+  const section = initialConnection ? "connections" :
     settingsSections.some(([id]) => id === view) ? view : "providers";
   return <><div className="page-heading"><div><h1>Settings</h1><p>{section === "appearance" ? "Appearance preferences for this browser." : "Connections shared by this ProcessRig instance."}</p></div></div>
     <SectionNav page="settings" label="Settings sections" sections={settingsSections} current={section}/>
@@ -411,7 +412,7 @@ function SettingsPage({ view, refresh, brand, changeBrand }) {
           <option value="processrig">Process Rig</option>
         </select>
       </section> : section === "secrets" ? <Secrets/> : section === "providers" ? <div className="pc-stack"><ModelAccounts onChanged={refresh}/><ProviderCredentials onChanged={refresh}/></div> :
-        <IntegrationSettings onChanged={refresh}/>}
+        <IntegrationSettings key={view} onChanged={refresh} initialConnection={initialConnection}/>}
     </React.Suspense>
   </>;
 }
