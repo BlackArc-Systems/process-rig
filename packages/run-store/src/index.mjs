@@ -13,6 +13,10 @@ export function openRunStore(path) {
     PRAGMA journal_mode=WAL;
     PRAGMA busy_timeout=5000;
     PRAGMA foreign_keys=ON;
+    CREATE TABLE IF NOT EXISTS projects (
+      id TEXT PRIMARY KEY,
+      document TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS threads (
       id TEXT PRIMARY KEY,
       status TEXT NOT NULL,
@@ -117,6 +121,10 @@ export function openRunStore(path) {
   }
   const unpack = (row) => row && JSON.parse(row.document)
   const get = (id) => unpack(select.get(id))
+  const project = db.prepare('SELECT document FROM projects WHERE id = ?')
+  const projects = db.prepare("SELECT document FROM projects ORDER BY json_extract(document, '$.name') COLLATE NOCASE, id")
+  const createProject = db.prepare('INSERT INTO projects (id, document) VALUES (?, ?)')
+  const updateProject = db.prepare('UPDATE projects SET document = ? WHERE id = ?')
 
   function save(thread, type, message, data, jobs = [], finishedJob) {
     const time = new Date().toISOString()
@@ -141,6 +149,10 @@ export function openRunStore(path) {
 
   return {
     get, save,
+    project: (id) => unpack(project.get(id)),
+    projects: () => projects.all().map(unpack),
+    createProject: (entry) => createProject.run(entry.id, JSON.stringify(entry)),
+    updateProject: (entry) => updateProject.run(JSON.stringify(entry), entry.id),
     pendingJobs: () => pendingJobs.all().map((row) => ({ ...unpack(row), id: row.id, parentId: row.thread_id })),
     hookTreeSize: (id) => sizeOfHookTree.get(id).count,
     jobCount: (id) => countJobs.get(id).count,

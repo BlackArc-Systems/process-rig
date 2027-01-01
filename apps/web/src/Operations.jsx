@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ArrowRight, ChevronDown, GitBranch, Plus } from "lucide-react";
 import { request } from "./client";
+import "./operations-pages.css";
 
 const outcomes = [
   ["completed", "Completed"], ["failed", "Failed"], ["rejected", "Rejected"], ["canceled", "Canceled"],
@@ -11,13 +12,14 @@ const resolved = new Set(outcomes.slice(0, 4).map(([id]) => id));
 const reviewable = new Set(["failed", "rejected", "needs-input"]);
 const recent = (runs) => [...runs].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 const workspace = "__workspace__";
-const projectOf = (run) => run.projectId || workspace;
+const projectOf = (run) => run.project?.id || run.projectId || workspace;
 const dateTime = (value) => new Date(value).toLocaleString();
 
 export function projectOptions(factory, runs) {
-  const ids = new Map(factory.projects.map(({ id, name }) => [id, name]));
-  for (const { projectId } of runs) {
-    if (projectId && !ids.has(projectId)) ids.set(projectId, projectId + " (historical)");
+  const ids = new Map([...(factory.managedProjects ?? []), ...factory.projects].map(({ id, name }) => [id, name]));
+  for (const run of runs) {
+    const id = projectOf(run);
+    if (id !== workspace && !ids.has(id)) ids.set(id, run.project?.name ?? id + " (historical)");
   }
   ids.set(workspace, "Fresh workspace");
   return ids;
@@ -34,17 +36,68 @@ export function projectMatches(run, project) {
   return !project || projectOf(run) === project;
 }
 
-export function Projects({ factory, runs, start }) {
+export function Projects({ factory, runs, start, refresh }) {
+  const [editing, setEditing] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const projects = new Map((factory.managedProjects ?? []).map((project) => [project.id, project]));
+  const repositories = factory.projectRepositories ?? factory.projects;
+  const repositoryNames = new Map(repositories.map(({ id, name }) => [id, name]));
+
+  function edit(project) {
+    setError("");
+    setEditing(project);
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setError("");
+    try {
+      const path = editing.id ? "/projects/" + encodeURIComponent(editing.id) : "/projects";
+      await request(path, { name: form.get("name"), repositoryId: form.get("repositoryId") || null }, editing.id ? "PUT" : "POST");
+      refresh();
+      edit(null);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return <>
-    <div className="page-heading"><div><h1>Projects</h1><p>Run workflows against a registered repository or a fresh workspace.</p></div>
-      <a className="secondary" href="#/factory?view=runtime">Repository settings <ArrowRight size={15}/></a></div>
+    <div className="page-heading"><div><h1>Projects</h1><p>Group runs around a project with an empty workspace or a registered repository.</p></div>
+      <button className="primary" onClick={() => edit({})} disabled={Boolean(editing)}><Plus size={16}/> New project</button></div>
+    {editing && <form className="panel project-form" key={editing.id ?? "new"} onSubmit={save}>
+      <h2>{editing.id ? "Edit project" : "New project"}</h2>
+      <label>Project name<input name="name" required maxLength={100} defaultValue={editing.name} disabled={busy} autoFocus/></label>
+      <label>Starting workspace<select name="repositoryId" defaultValue={editing.repositoryId ?? ""} disabled={busy}>
+        <option value="">Empty workspace</option>
+        {editing.repositoryId && !repositoryNames.has(editing.repositoryId) &&
+          <option value={editing.repositoryId} disabled>{editing.repositoryId} (unavailable)</option>}
+        <optgroup label="Registered repositories">
+          {repositories.map(({ id, name }) => <option key={id} value={id}>{name === id ? id : name + " (" + id + ")"}</option>)}
+        </optgroup>
+      </select></label>
+      <p>Each run starts in its own folder. A repository supplies the starting files.</p>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="ops-actions">
+        <button className="secondary" type="button" onClick={() => edit(null)} disabled={busy}>Cancel</button>
+        <button className="primary" type="submit" disabled={busy}>{busy ? "Saving…" : "Save project"}</button>
+      </div>
+    </form>}
     <div className="ops-grid">{[...projectOptions(factory, runs)].map(([id, name]) => {
+      const project = projects.get(id);
       const projectRuns = runs.filter((run) => projectOf(run) === id);
-      const available = id === workspace || factory.projects.some((project) => project.id === id);
+      const available = project ? project.available : id === workspace || factory.projects.some((item) => item.id === id);
       return <section className="panel ops-card" key={id}>
         <h2><GitBranch size={18}/> {name}</h2>
+        {project && <p>{project.repositoryId ? repositoryNames.get(project.repositoryId) ?? project.repositoryId : "Empty workspace"}
+          {!available && " · Unavailable for this factory"}</p>}
         <p>{projectRuns.length} listed · {projectRuns.filter((run) => !resolved.has(run.status)).length} open</p>
         <div className="ops-actions"><a className="secondary" href={"#/threads?project=" + encodeURIComponent(id)}>View runs <ArrowRight size={15}/></a>
+          {project && <button className="secondary" onClick={() => edit(project)} disabled={Boolean(editing)}>Edit</button>}
           {available && <button className="primary" onClick={() => start(undefined, undefined, id === workspace ? "" : id)}><Plus size={15}/> New run</button>}
         </div>
       </section>;

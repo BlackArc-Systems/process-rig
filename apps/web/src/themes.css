@@ -1,0 +1,134 @@
+/* BlackArc Systems brand palette and typefaces. The base tokens in style.css
+   are the original Process Rig theme. Brand and light/dark mode are independent. */
+:root[data-brand="blackarc"] {
+  --body: "Inter Variable", system-ui, sans-serif;
+  --display: "Space Grotesk Variable", var(--body);
+  --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  --bg: #f4f5f6;
+  --surface: #fff;
+  --panel: #eaf0f7;
+  --hover: #e3edf9;
+  --line: #d9e2ee;
+  --strong: #a9bdd5;
+  --text: #0b1220;
+  --muted: #54585c;
+  --quiet: #536478;
+  --acid: #0055bc;
+  --acid-hover: #003b82;
+  --accent: #0055bc;
+  --ink: #fff;
+  --wash: #d6e6ff;
+  --cta-line: #0055bc;
+  --shadow: #001a381a;
+
+  --rail: #002550;
+  --rail-hover: #143b67;
+  --rail-line: #31547e;
+  --rail-text: #f4f7ff;
+  --rail-muted: #c7d6e8;
+  --rail-key: #14355f;
+  --on-dark-accent: #9cc2ff;
+  --brand-text: #fff;
+  --mark-ink: var(--ink);
+  --cta-key-text: var(--ink);
+  --cta-key-bg: #001a3820;
+  --cta-key-line: currentColor;
+
+  --hero-bg: #001a38;
+  --hero-line: #31547e;
+  --hero-text: #f4f7ff;
+  --hero-muted: #c7d6e8;
+  --hero-kicker: #9cc2ff;
+  --hero-shadow: #001a3826;
+  --hero-overlay: #00255080;
+  --hero-art-tint: #1664bb;
+  --suggestion-line: #7a9cc880;
+  --suggestion-bg: #002550dc;
+  --suggestion-text: #eef4ff;
+  --code-bg: #0f233e;
+  --code-line: #3a5270;
+  --code-text: #eaf0f7;
+  --modal-backdrop: #001a38a8;
+}
+
+:root[data-brand="blackarc"][data-theme="dark"] {
+  --bg: #0b1524;
+  --surface: #132239;
+  --panel: #101d30;
+  --hover: #1e3451;
+  --line: #2d425c;
+  --strong: #496380;
+  --text: #edf4ff;
+  --muted: #bfcee1;
+  --quiet: #a6bbd6;
+  --acid: #9cc2ff;
+  --acid-hover: #c3daff;
+  --accent: #9cc2ff;
+  --ink: #001a38;
+  --wash: #1d3a60;
+  --cta-line: #9cc2ff;
+  --shadow: #050e1e90;
+  --rail: #001a38;
+  --rail-hover: #143b67;
+}
+
+[data-brand="blackarc"] .hero .composer {
+  --surface: #fff;
+  --panel: #eaf0f7;
+  --hover: #e3edf9;
+  --text: #0b1220;
+  --muted: #54585c;
+  --quiet: #536478;
+  --line: #d9e2ee;
+  --accent: #0055bc;
+  border-color: #d6e6ff;
+  box-shadow: 0 9px 25px #000d2070;
+}
+
+[data-brand="blackarc"] .hero .composer :is(button,a):focus-visible {
+  outline-color: var(--accent);
+}
+
+:root[data-brand="blackarc"] .bp-view {
+  --bp-acid: var(--acid);
+  --bp-accent: var(--accent);
+  --bp-amber: var(--amber);
+  --bp-green: var(--green);
+  --bp-panel: var(--surface);
+  --bp-board: var(--panel);
+  --bp-grid: color-mix(in srgb, var(--accent) 9%, transparent);
+  --bp-grid-strong: color-mix(in srgb, var(--accent) 15%, transparent);
+  --bp-card: var(--surface);
+  --bp-card-ink: var(--text);
+  --bp-card-muted: var(--muted);
+  --bp-border: var(--line);
+  --bp-edge: var(--quiet);
+  --bp-inspector: var(--rail);
+  --bp-inspector-ink: var(--rail-text);
+  --bp-inspector-muted: var(--rail-muted);
+  --bp-inspector-line: var(--rail-line);
+  --bp-inspector-accent: var(--on-dark-accent);
+  --bp-inspector-icon-bg: #9cc2ff21;
+  --bp-selection-ink: var(--ink);
+  --bp-selection-line: var(--cta-line);
+  --bp-selection-shadow: var(--shadow);
+  --bp-selection-muted: var(--ink);
+  --bp-selection-icon: color-mix(in srgb, var(--ink) 15%, transparent);
+  --bp-selection-hover: var(--acid-hover);
+}
+
+[data-brand="blackarc"] .fs-studio {
+  --fs-acid: var(--acid);
+  --fs-code-bg: var(--code-bg);
+  --fs-code-head: var(--rail);
+  --fs-code-line: var(--code-line);
+  --fs-code-text: var(--code-text);
+  --fs-code-muted: var(--rail-muted);
+  --fs-code-accent: var(--on-dark-accent);
+  --fs-icon-bg: var(--rail);
+  --fs-line-number: var(--rail-muted);
+  --fs-selection-ink: var(--ink);
+  --fs-selection-hover: var(--acid-hover);
+  --fs-selection-line: var(--accent);
+}

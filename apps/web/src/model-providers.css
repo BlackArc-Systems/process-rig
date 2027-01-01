@@ -16,7 +16,7 @@
   width: 36px;
   height: 36px;
   place-items: center;
-  color: var(--acid, #c9f76b);
+  color: var(--on-dark-accent);
   background: var(--rail, #171b16);
   border-radius: 6px;
 }

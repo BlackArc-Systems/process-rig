@@ -14,11 +14,17 @@ import {
 import "@fontsource-variable/bricolage-grotesque";
 import "@fontsource-variable/geist";
 import "@fontsource/ibm-plex-mono/latin-400.css";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/jetbrains-mono";
+import "@fontsource-variable/space-grotesk";
 import "./style.css";
+import "./themes.css";
 import BlueprintView from "./BlueprintView";
 import { Improvements, Metrics, Projects, ProjectPicker, RevisionHistory, Workers, projectMatches, projectOptions } from "./Operations";
 import ArtifactReview, { DeliverablePreview } from "./ArtifactReview";
 import { request, threadPath, patchUrl, failedPatchUrl } from "./client";
+import { attachmentAccept } from "../../attachment-formats.mjs";
+import { readAttachments, validateAttachmentSelection } from "./attachments.js";
 
 const pages = [
   ["inbox", "Overview", LayoutDashboard], ["projects", "Projects", GitBranch], ["threads", "Threads", Layers3], ["metrics", "Metrics", Activity],
@@ -107,6 +113,7 @@ function Composer({ factory, blueprints = factory.blueprints, initial = {}, crea
   const [dragging, setDragging] = useState(false);
   const blueprint = blueprints.find((item) => item.id === blueprintId) || blueprints[0];
   const focusedChat = blueprints.length === 1 && Boolean(blueprint?.conversational);
+  const managedProjects = (factory.managedProjects ?? []).filter(({ available }) => available);
   useEffect(() => {
     if (initial.focus && input.current) {
       const end = input.current.value.length;
@@ -116,26 +123,19 @@ function Composer({ factory, blueprints = factory.blueprints, initial = {}, crea
   async function addFiles(selected) {
     if (!selected.length || loadingFiles || busy) return;
     setAttachmentError("");
-    const files = [...attachments, ...selected];
-    if (files.length > 6 || new Set(files.map(({ name }) => name)).size !== files.length ||
-        files.reduce((sum, file) => sum + file.size, 0) > 48 * 1024 ||
-        selected.some((file) => !/\.(csv|tsv|txt|md|json|ya?ml)$/i.test(file.name))) {
-      setAttachmentError("Attach up to six uniquely named text, CSV, JSON or YAML files totaling 48 KiB.");
-      return;
-    }
     setLoadingFiles(true);
     try {
-      const read = await Promise.all(selected.map(async (file) => ({ name: file.name, size: file.size, text: await file.text() })));
-      setAttachments((previous) => [...previous, ...read]);
-    } catch {
-      setAttachmentError("One of the selected files could not be read.");
+      setAttachments(await readAttachments(selected, attachments));
+    } catch (error) {
+      setAttachmentError(error.message);
     } finally { setLoadingFiles(false); }
   }
   function submit(event) {
     event?.preventDefault();
     if (!blueprint || !prompt.trim() || busy || loadingFiles) return;
     const title = shortTitle(prompt) || "Untitled request";
-    create({ title, prompt: prompt.trim(), blueprintId: blueprint.id, projectId, attachments: attachments.map(({ name, text }) => ({ name, text })) });
+    const target = managedProjects.some(({ id }) => id === projectId) ? { managedProjectId: projectId } : { projectId };
+    create({ title, prompt: prompt.trim(), blueprintId: blueprint.id, ...target, attachments: attachments.map(({ name, text }) => ({ name, text })) });
   }
   return <form className={"composer" + (dragging ? " dragging" : "") + (focusedChat ? " focused-chat" : "")} onSubmit={submit}
     onDragOver={(event) => {
@@ -158,7 +158,7 @@ function Composer({ factory, blueprints = factory.blueprints, initial = {}, crea
       rows={3} maxLength={12000} value={prompt} onChange={(event) => setPrompt(event.target.value)}
       onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) submit(event); }}/>
     {attachments.length > 0 && <div className="attachment-chips">{attachments.map((file) =>
-      <button type="button" key={file.name} aria-label={"Remove " + file.name} onClick={() => setAttachments((previous) => previous.filter(({ name }) => name !== file.name))}>
+      <button type="button" key={file.name} aria-label={"Remove " + file.name} disabled={loadingFiles} onClick={() => setAttachments((previous) => previous.filter(({ name }) => name !== file.name))}>
         <Paperclip size={13}/>{file.name}<X size={13}/>
       </button>)}</div>}
     {attachmentError && <p className="error attachment-error" role="alert">{attachmentError}</p>}
@@ -177,11 +177,17 @@ function Composer({ factory, blueprints = factory.blueprints, initial = {}, crea
       {!focusedChat && <label className="picker"><Waypoints size={15}/><select aria-label={blueprint?.conversational ? "Worker" : "Workflow"} value={blueprint?.id || ""} onChange={(event) => setBlueprint(event.target.value)}>
         {blueprints.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select><ChevronDown size={12}/></label>}
-      <label className="picker"><GitBranch size={15}/><select aria-label="Repository" value={projectId} onChange={(event) => setProject(event.target.value)}>
-        <option value="">New workspace</option>{factory.projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+      <label className="picker"><GitBranch size={15}/><select aria-label="Project or workspace" value={projectId} onChange={(event) => setProject(event.target.value)}>
+        <option value="">New workspace</option>
+        {managedProjects.length > 0 && <optgroup label="Projects">
+          {managedProjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </optgroup>}
+        {factory.projects.length > 0 && <optgroup label="Repositories">
+          {factory.projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </optgroup>}
       </select><ChevronDown size={12}/></label>
       <label className="attach-picker" title="Attach input files"><Paperclip size={17}/>
-        <input type="file" aria-label="Attach input files" multiple accept=".csv,.tsv,.txt,.md,.json,.yaml,.yml" disabled={loadingFiles}
+        <input type="file" aria-label="Attach input files" multiple accept={attachmentAccept} disabled={loadingFiles}
           onChange={(event) => {
             const selected = [...event.target.files];
             event.target.value = "";
@@ -214,7 +220,7 @@ function ThreadRows({ factory, threads }) {
     const blueprint = factory.blueprints.find(({ id }) => id === thread.blueprintId);
     return <a className="thread-row" href={href(thread.id, thread.conversational)} key={thread.id}>
       <span className="row-icon">{thread.conversational ? <WorkerIcon id={thread.blueprintId} size={16}/> : <Layers3 size={18}/>}</span>
-      <span className="row-title"><strong>{thread.title}</strong><small>{thread.projectId || "New workspace"} <span>·</span> {date(thread.updatedAt)}</small></span>
+      <span className="row-title"><strong>{thread.title}</strong><small>{thread.project?.name ?? (thread.projectId || "New workspace")} <span>·</span> {date(thread.updatedAt)}</small></span>
       <StageRail blueprint={blueprint} thread={thread}/><Status status={thread.status}/><ChevronRight size={15} className="row-next"/>
     </a>;
   })}</div>;
@@ -318,7 +324,7 @@ function Threads({ factory, threads, start, view, project }) {
   const selected = groups.find(([id]) => id === view) ?? groups[0];
   const scoped = threads.filter((thread) => projectMatches(thread, project));
   const projects = projectOptions(factory, threads);
-  const matches = scoped.filter((thread) => selected[2](thread) && [thread.id, thread.title, thread.projectId, thread.blueprintId]
+  const matches = scoped.filter((thread) => selected[2](thread) && [thread.id, thread.title, thread.project?.name, thread.projectId, thread.blueprintId]
     .join(" ").toLowerCase().includes(query.trim().toLowerCase())).sort((left, right) =>
     sort === "oldest" ? left.createdAt.localeCompare(right.createdAt) : right.updatedAt.localeCompare(left.updatedAt));
   return <>
@@ -339,7 +345,7 @@ const factorySections = [
   ["source", "Blueprint & files"], ["imports", "Imports"], ["stages", "Stages"], ["models", "Worker models"], ["automation", "Automations"],
   ["tools", "Tools & skills"], ["runners", "Runners"], ["webhooks", "Webhooks"], ["runtime", "Runtime"], ["revisions", "Revisions"],
 ];
-const settingsSections = [["providers", "Model providers"], ["secrets", "Secrets"], ["jira", "Jira"], ["composio", "Composio"], ["github", "GitHub"]];
+const settingsSections = [["providers", "Model providers"], ["secrets", "Secrets"], ["connections", "Connections"], ["appearance", "Appearance"]];
 const evaluationSections = [["scores", "Scores"], ["benchmarks", "Benchmarks"]];
 const governanceSections = [["policy", "Policy"], ["audit", "Audit trail"]];
 
@@ -399,13 +405,20 @@ function GovernancePage({ factory, view }) {
   </>;
 }
 
-function SettingsPage({ view, refresh }) {
-  const section = settingsSections.some(([id]) => id === view) ? view : "providers";
-  return <><div className="page-heading"><div><h1>Settings</h1><p>Connections shared by this ProcessRig instance.</p></div></div>
+function SettingsPage({ view, refresh, brand, changeBrand }) {
+  const section = ["jira", "composio", "github"].includes(view) ? "connections" :
+    settingsSections.some(([id]) => id === view) ? view : "providers";
+  return <><div className="page-heading"><div><h1>Settings</h1><p>{section === "appearance" ? "Appearance preferences for this browser." : "Connections shared by this ProcessRig instance."}</p></div></div>
     <SectionNav page="settings" label="Settings sections" sections={settingsSections} current={section}/>
     <React.Suspense fallback={<p role="status">Loading settings…</p>}>
-      {section === "secrets" ? <Secrets/> : section === "providers" ? <div className="pc-stack"><ModelAccounts onChanged={refresh}/><ProviderCredentials onChanged={refresh}/></div> :
-        <IntegrationSettings key={section} kind={section} onChanged={refresh}/>}
+      {section === "appearance" ? <section className="panel appearance-settings">
+        <label htmlFor="workspace-theme">Theme</label>
+        <select id="workspace-theme" className="secondary" value={brand} onChange={(event) => changeBrand(event.target.value)}>
+          <option value="blackarc">BlackArc</option>
+          <option value="processrig">Process Rig</option>
+        </select>
+      </section> : section === "secrets" ? <Secrets/> : section === "providers" ? <div className="pc-stack"><ModelAccounts onChanged={refresh}/><ProviderCredentials onChanged={refresh}/></div> :
+        <IntegrationSettings onChanged={refresh}/>}
     </React.Suspense>
   </>;
 }
@@ -492,7 +505,8 @@ function Inspector({ factory, thread, blueprint, open }) {
   const cached = total("cachedInputTokens");
   return <aside className="thread-inspector">
     <section className="panel configuration"><div className="section-heading"><h2>Run details</h2><Layers3 size={16}/></div>
-      <dl><dt>Repository</dt><dd>{thread.projectId || "New workspace"}</dd><dt>Runtime</dt><dd>{thread.mode === "demo" ? "Demo" : "Model"}</dd>
+      <dl>{thread.project && <><dt>Project</dt><dd>{thread.project.name}</dd></>}
+        <dt>Workspace</dt><dd>{thread.projectId || "New workspace"}</dd><dt>Runtime</dt><dd>{thread.mode === "demo" ? "Demo" : "Model"}</dd>
         <dt>Definition</dt><dd><code>{thread.definitionDigest.slice(0, 9)}</code></dd>
         {modelEvents.length > 0 && <><dt>Model calls</dt><dd>{modelEvents.length}</dd>{usage > 0 && <><dt>Reported tokens</dt><dd>{usage.toLocaleString()}</dd></>}{cached > 0 && <><dt>Read from cache</dt><dd>{cached.toLocaleString()} ({Math.round(100 * cached / total("inputTokens"))}% of input)</dd></>}</>}</dl>
     </section>
@@ -676,26 +690,25 @@ function InputRequest({ input, worker, workerName, busy, respond }) {
     setSubmitting(true);
     setFileError("");
     try {
-      const attachments = await Promise.all(files.map(async (file) => ({ name: file.name, text: await file.text() })));
-      await respond({ id: input.id, response: response.trim(), attachments });
-    } catch {
-      setFileError("One of the selected files could not be read.");
+      const attachments = await readAttachments(files);
+      await respond({ id: input.id, response: response.trim(), attachments: attachments.map(({ name, text }) => ({ name, text })) });
+    } catch (error) {
+      setFileError(error.message);
     } finally {
       setSubmitting(false);
     }
   }
   function choose(event) {
     const selected = [...event.target.files];
-    if (selected.length > 6 || selected.reduce((total, file) => total + file.size, 0) > 48 * 1024 ||
-      new Set(selected.map(({ name }) => name)).size !== selected.length ||
-      selected.some(({ name }) => !/\.(csv|tsv|txt|md|json|ya?ml)$/i.test(name))) {
+    try {
+      validateAttachmentSelection(selected);
+      setFileError("");
+      setFiles(selected);
+    } catch (error) {
       setFiles([]);
       event.target.value = "";
-      setFileError("Attach up to six uniquely named text, CSV, JSON or YAML files totaling 48 KiB.");
-      return;
+      setFileError(error.message);
     }
-    setFileError("");
-    setFiles(selected);
   }
   return <form className="gate-box input-request" onSubmit={submit}>
     <span className="eyebrow"><MessageSquare size={14}/> {worker} needs input</span>
@@ -709,7 +722,7 @@ function InputRequest({ input, worker, workerName, busy, respond }) {
       <button type="button" className="secondary" disabled={busy || submitting} onClick={() => setResponse(input.suggestion.answer)}>Use this answer</button>
     </div>}
     <label>Response<textarea value={response} onChange={(event) => setResponse(event.target.value)} maxLength={4000} rows={3}/></label>
-    <label>Attach files<input type="file" multiple accept=".csv,.tsv,.txt,.md,.json,.yaml,.yml" onChange={choose} disabled={busy || submitting}/></label>
+    <label>Attach files<input type="file" multiple accept={attachmentAccept} onChange={choose} disabled={busy || submitting}/></label>
     {fileError && <p className="error" role="alert">{fileError}</p>}
     <div className="gate-actions"><button className="primary" disabled={busy || submitting || (!response.trim() && !files.length)}>Send and resume</button></div>
   </form>;
@@ -885,7 +898,8 @@ function Palette({ threads, factory, start, close }) {
 function App() {
   const [route, setRoute] = useState(location.hash);
   const [factoryId, setFactoryId] = useState(localStorage.blackarcFactory || "default");
-  const [light, setLight] = useState(localStorage.theme !== "dark");
+  const [light, setLight] = useState(document.documentElement.dataset.theme === "light");
+  const [brand, setBrand] = useState(document.documentElement.dataset.brand);
   const [snapshot, setSnapshot] = useState(null);
   const [locked, setLocked] = useState(false);
   const [modal, setModal] = useState(null);
@@ -914,7 +928,14 @@ function App() {
     close();
   };
   const lock = () => { close(); setSnapshot(null); setLocked(true); };
-  useEffect(() => { document.documentElement.dataset.theme = localStorage.theme = light ? "light" : "dark"; }, [light]);
+  function changeBrand(value) {
+    document.documentElement.dataset.brand = localStorage.processRigBrand = value;
+    setBrand(value);
+  }
+  function toggleMode() {
+    document.documentElement.dataset.theme = localStorage.theme = light ? "dark" : "light";
+    setLight(!light);
+  }
   useEffect(() => {
     const navigate = () => { setRoute(location.hash); setModal(null); setError(""); setFailure(""); };
     window.addEventListener("hashchange", navigate);
@@ -1029,7 +1050,7 @@ function App() {
           </select><ChevronDown size={12}/></label>}
           <span className="runtime"><i className={failure ? "bad-dot" : "live-dot"}/>{failure ? "Connection issue" : factory?.mode === "demo" ? "Demo mode" : factory ? "Model configured" : "Connecting"}</span>
           <button className="icon-button mobile-search" aria-label="Quick search" disabled={!factory} onClick={() => setModal({ type: "search" })}><Search size={19}/></button>
-          <button className="icon-button" aria-label={light ? "Use dark theme" : "Use light theme"} onClick={() => setLight(!light)}><Theme size={18}/></button>
+          <button className="icon-button" aria-label={light ? "Use dark mode" : "Use light mode"} title={light ? "Use dark mode" : "Use light mode"} onClick={toggleMode}><Theme size={18}/></button>
           {factory?.authEnabled && <button className="icon-button" disabled={busy} aria-label="Sign out" onClick={() => act("/session", undefined, "DELETE")}><LogOut size={18}/></button>}
         </div>
       </header>
@@ -1044,10 +1065,10 @@ function App() {
             refresh={() => refresh((value) => value + 1)}/> :
           activePage === "evaluation" ? <EvaluationPage factory={factory} threads={threads} view={view}/> :
           activePage === "governance" ? <GovernancePage factory={factory} view={view}/> :
-          activePage === "settings" ? <SettingsPage view={view} refresh={() => refresh((value) => value + 1)}/> :
+          activePage === "settings" ? <SettingsPage view={view} refresh={() => refresh((value) => value + 1)} brand={brand} changeBrand={changeBrand}/> :
           activePage === "chat" ? <WorkerChat key={factory.id} factory={factory} threads={conversations} create={create} busy={busy} view={view}/> :
           activePage === "blueprint" ? <BlueprintPage key={factory.id} factory={factory} threads={runs} start={start}/> :
-          activePage === "projects" ? <Projects factory={factory} runs={runs} start={start}/> :
+          activePage === "projects" ? <Projects factory={factory} runs={runs} start={start} refresh={() => refresh((value) => value + 1)}/> :
           activePage === "metrics" ? <Metrics key={factory.id} factory={factory} runs={runs} Rows={ThreadRows}/> :
           activePage === "workers" ? <Workers factory={factory}/> :
           activePage === "improvements" ? <Improvements factory={factory} runs={runs} start={start}/> :
@@ -1078,4 +1099,6 @@ function App() {
     </Dialog>}
   </div>;
 }
+document.documentElement.dataset.brand = localStorage.processRigBrand === "processrig" ? "processrig" : "blackarc";
+document.documentElement.dataset.theme = localStorage.theme === "dark" ? "dark" : "light";
 createRoot(document.getElementById("root")).render(<App/>);

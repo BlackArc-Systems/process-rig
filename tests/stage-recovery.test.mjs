@@ -6,8 +6,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { test } from 'node:test'
+import ExcelJS from 'exceljs'
 import { readConfig } from '../apps/server/src/config.mjs'
 import { startServer } from '../apps/server/src/index.mjs'
+import { workbookText } from '../apps/web/src/workbook-attachment.js'
 
 const tool = (name, args) => ({ tool_calls: [{ id: name, function: { name, arguments: JSON.stringify(args) } }] })
 
@@ -120,15 +122,21 @@ blueprint:
   assert.equal((await waitFor(path, 'needs-input')).inputRequest.id, paused.inputRequest.id)
   assert.equal((await request(path + '/input', { id: paused.inputRequest.id })).status, 400)
 
-  const reply = {
-    id: paused.inputRequest.id, response: 'Use 6%.', attachments: [{ name: 'rates.csv', text: 'rate\n6\n' }],
-  }
+  const workbook = new ExcelJS.Workbook()
+  const rates = workbook.addWorksheet('Rates')
+  rates.addRow(['rate'])
+  rates.addRow([6]).getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } }
+  workbook.addWorksheet('Legend').addRow(['Yellow', 'Approved'])
+  const text = await workbookText(await workbook.xlsx.writeBuffer())
+  assert.match(text, /Worksheet: "Rates"[\s\S]*2\t6\nCell fills: A2=#FFFF00/)
+  assert.match(text, /Worksheet: "Legend"[\s\S]*1\tYellow\tApproved/)
+  const reply = { id: paused.inputRequest.id, attachments: [{ name: 'rates.XLSX', text }, { name: 'rates.csv', text: 'rate\n6\n' }] }
   assert.equal((await request(path + '/input', reply)).status, 202)
   assert.equal((await request(path + '/input', reply)).status, 409)
   const failed = await waitFor(path, 'failed')
   assert.equal(failed.outputs.length, 1)
   assert.deepEqual(resumedInputs[0].attachments, reply.attachments)
-  assert.equal(resumedInputs[0].response, reply.response)
+  assert.equal(resumedInputs[0].response, '')
   assert.ok(resumedTools.includes('request_input'))
   assert.match(resumedPartial, /unfinished work/)
   const failedPatch = path + '/failed-patch?attempt=' + failed.retryStageId

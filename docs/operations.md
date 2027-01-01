@@ -483,7 +483,7 @@ The runtime applies the approved revision to the working copy before the next st
 When a model-backed worker calls `request_input`, the thread shows **Needs input** and releases its worker slot.
 
 1. Open the thread and read the question and reason.
-2. Provide a response, attach text files, or do both.
+2. Provide a response, attach files, or do both. You can attach Excel (.xlsx), PDF with selectable text, CSV, TSV, TXT, Markdown, JSON or YAML. Excel uploads include worksheet rows and cell fill colors. You can attach up to six files totaling 5 MiB, with up to 48 KiB of extracted text.
 3. Select **Send and resume**.
 
 The worker receives your response and continues in the same workspace. For a parallel scope, ProcessRig starts the scope again from its checkpoint and passes the response to the branch that requested it. Pending requests survive a service restart. Set up credentials in **Settings** and use the response to tell the worker when the resource is ready.

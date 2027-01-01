@@ -4,6 +4,7 @@ import { openProviderCredentials, ProviderCredentialError } from './services/pro
 import { openModelAccounts } from './services/model-accounts.mjs'
 import { openSecrets } from './services/secrets.mjs'
 import { createSecrets } from '../../../packages/secrets/src/index.mjs'
+import { registeredRepositories, saveProject } from './services/projects.mjs'
 import { openIntegrationSettings } from './services/integration-settings.mjs'
 import { createAutomationScheduler } from './services/automations.mjs'
 import { createTicketUpdates } from './services/ticket-updates.mjs'
@@ -32,6 +33,7 @@ const maxBody = 64 * 1024
 const mediaTypes = new Map([
   ['.html', 'text/html; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'],
+  ['.mjs', 'text/javascript; charset=utf-8'],
   ['.css', 'text/css; charset=utf-8'],
   ['.svg', 'image/svg+xml'],
   ['.ico', 'image/x-icon'],
@@ -146,7 +148,11 @@ async function serveWeb(request, response, webDir, pathname) {
   response.end(request.method === 'HEAD' ? undefined : file)
 }
 
-function factorySummary(definition, config, factoryId) {
+function factorySummary(definition, config, factoryId, managedProjects) {
+  const repositories = registeredRepositories(config.projects)
+  const projects = repositories.filter(({ id }) =>
+    (definition.projects?.includes(id) ?? true) &&
+    (!definition.repositories?.length || definition.repositories.some(({ key }) => config.repositoryBindings?.get(key) === id)))
   return {
     ...definition,
     blueprints: definition.blueprints.filter((blueprint) => !blueprint.internal),
@@ -174,10 +180,12 @@ function factorySummary(definition, config, factoryId) {
         return { ...worker, model: null, modelConfigured: false, modelError: error.message }
       }
     }),
-    projects: Object.entries(config.projects).filter(([id]) =>
-      (definition.projects?.includes(id) ?? true) &&
-      (!definition.repositories?.length || definition.repositories.some(({ key }) => config.repositoryBindings?.get(key) === id)))
-      .map(([id, path]) => ({ id, name: basename(path) || id })),
+    projects,
+    ...(managedProjects && { projectRepositories: repositories, managedProjects: managedProjects.map((project) => ({
+      ...project, available: project.repositoryId === null
+        ? !definition.repositories?.some(({ deferred }) => !deferred)
+        : projects.some(({ id }) => id === project.repositoryId),
+    })) }),
     mode: config.model ? 'model' : 'demo',
     workerTimeoutMinutes: config.workerTimeoutMinutes ?? null,
     authEnabled: Boolean(config.token),
@@ -381,10 +389,19 @@ export async function startServer(config = readConfig()) {
     if (pathname === apiPrefix + '/evaluations/benchmarks' && method === 'POST') {
       return json(response, 202, await evaluations.run(factoryId, await readBody(request)))
     }
+    if (pathname === apiPrefix + '/projects') {
+      if (method === 'GET') return json(response, 200, { projects: store.projects(),
+        repositories: registeredRepositories(config.projects) })
+      if (method === 'POST') return json(response, 201, saveProject(store, config.projects, await readBody(request)))
+    }
+    const projectPath = /^\/api\/v1\/projects\/(prj_[a-f0-9-]{36})$/.exec(pathname)
+    if (projectPath && method === 'PUT') {
+      return json(response, 200, saveProject(store, config.projects, await readBody(request), projectPath[1]))
+    }
     if (pathname === apiPrefix + '/integration-settings' && method === 'GET') {
       return json(response, 200, integrations.list())
     }
-    const integrationPath = /^\/api\/v1\/integration-settings\/(composio|github|jira)$/.exec(pathname)
+    const integrationPath = /^\/api\/v1\/integration-settings\/([a-z][a-z0-9-]{0,79})$/.exec(pathname)
     if (integrationPath) {
       if (method === 'PUT') return json(response, 200, await integrations.put(integrationPath[1], await readBody(request)))
       if (method === 'DELETE') return json(response, 200, await integrations.remove(integrationPath[1]))
@@ -437,7 +454,7 @@ export async function startServer(config = readConfig()) {
     }
     if (pathname === apiPrefix + '/factory' && method === 'GET') {
       const { definition, editable, revision } = factories.get(factoryId)
-      return json(response, 200, { id: factoryId, editable, revision, ...factorySummary(definition, config, factoryId), automations: scheduler.list(factoryId) })
+      return json(response, 200, { id: factoryId, editable, revision, ...factorySummary(definition, config, factoryId, store.projects()), automations: scheduler.list(factoryId) })
     }
     if (pathname === apiPrefix + '/factories') {
       if (method === 'GET') return json(response, 200, { factories: factories.catalog() })

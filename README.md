@@ -1,53 +1,25 @@
 <div align="center">
 
-![ProcessRig by BlackArc](docs/assets/processrig-banner.webp)
-
 # ProcessRig
 
-**A self-hosted workspace that turns a request into a reviewed spec, a verified change, and a draft pull request, with a human approval at every point that matters.**
+**A self-hosted workspace for agent workflows.**
 
-[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-c9f76b?style=flat-square&labelColor=171b16)](LICENSE)
-[![Node.js 22.13+](https://img.shields.io/badge/node-%E2%89%A522.13-c9f76b?style=flat-square&labelColor=171b16)](https://nodejs.org)
-[![Open Factory Spec 0.2](https://img.shields.io/badge/Open%20Factory%20Spec-0.2.0-c9f76b?style=flat-square&labelColor=171b16)](docs/open-factory-spec.md)
-[![Self-hosted](https://img.shields.io/badge/deploy-self--hosted-c9f76b?style=flat-square&labelColor=171b16)](docs/systemd.md)
-[![Status: public preview](https://img.shields.io/badge/status-public%20preview-f5c27e?style=flat-square&labelColor=171b16)](docs/release-notes.md)
+Send a request to a team of workers, review the plan, and follow the evidence from the first draft to the handoff.
 
-[Quick start](#quick-start) · [How it works](#how-it-works) · [Tour](#a-quick-tour) · [Architecture](#architecture) · [Factories as code](#factories-as-code) · [Security](#security-model) · [Docs](#documentation)
+[![Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-0055bc?style=flat-square&labelColor=002550)](LICENSE)
+[![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-0055bc?style=flat-square&labelColor=002550)](https://nodejs.org)
+[![Open Factory Spec 0.2](https://img.shields.io/badge/Open%20Factory%20Spec-0.2-0055bc?style=flat-square&labelColor=002550)](docs/open-factory-spec.md)
+[![Public preview](https://img.shields.io/badge/release-public%20preview-0055bc?style=flat-square&labelColor=002550)](docs/release-notes.md)
+
+[Quick start](#quick-start) · [Watch it work](#how-it-works) · [Workspace tour](#a-quick-tour) · [Build a factory](#factories-as-code) · [Documentation](#documentation)
 
 </div>
 
-![ProcessRig workspace in dark mode, with the composer ready to start a coding workflow](docs/assets/overview-dark.webp)
-
-## Why ProcessRig
-
-AI agents can write code fast. The hard part is trusting what they write. ProcessRig puts the work on rails:
-
-- **Spec before code.** A planning worker drafts an [OpenSpec](https://github.com/Fission-AI/OpenSpec) proposal, design, tasks, and requirements. Nothing gets built until you approve it.
-- **You hold the gate.** Edit the draft, request changes, or approve. Every revision is versioned and every decision is recorded.
-- **Verified, not vibed.** Changes happen in an isolated Git workspace. Checks run in a Docker container with no network access.
-- **Your models, your box.** Use OpenAI, Anthropic, Gemini, your own Claude or ChatGPT account, or any OpenAI-compatible endpoint, including local models. Mix them per worker.
-- **Workflows are files.** A factory is a folder of YAML and Markdown that follows the open [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec). Review it, version it, and share it like code.
-- **One process, one folder.** A single Node.js control plane and one local SQLite data directory. No cluster, no vendor cloud.
-
-## How it works
-
-![A work order moves from intake, to a drafted spec, to a human approval gate, to implementation and verification, to a handoff with a Git patch or draft pull request](docs/assets/how-it-works.svg)
-
-A **worker** is a named AI role on your team. Its model generates the work, its instructions define the job, and its allowed tools determine what it can do. The bundled coding factory ships three starter workers:
-
-| Worker | Role | In the default workflow |
-| --- | --- | --- |
-| **Plumb** | Designs interfaces, investigates the request, drafts the plan | Writes the OpenSpec change, then pauses for your approval |
-| **Rivet** | Researches the codebase, implements approved changes, runs checks | Edits the workspace and records verification evidence |
-| **Folio** | Writes the handoff, documentation, or release notes | Summarizes behavior, verification, and open items |
-
-You can use one worker for every stage, or add specialists of your own. A blueprint needs one foreman to coordinate routing.
-
-A **behavior** is one job in code: a lookup, a calculation, a check. It runs in the locked runner with typed input and output and no model, and its result routes the next step in code. A **skill stack** is a set of skills a worker loads in a fixed order (task, clean, voice, register, brand, format), checked by digest. A **persistent workspace** is a folder that outlives one run, such as a state file or a set of notes. A run edits a copy, and ProcessRig checks the changes before it writes them back. See [Behaviors](docs/behaviors.md), [Skill stacks](docs/skill-stacks.md), and [Persistent workspaces](docs/workspaces.md).
+![ProcessRig’s updated BlackArc workspace. The overview shows a new work-order composer, factory navigation, and recent activity.](docs/assets/readme-overview.webp)
 
 ## Quick start
 
-Install Node.js 22.13 or later, npm, and Git. Then run:
+Install **Node.js 22.13 or newer**, npm, and Git.
 
 ```sh
 git clone https://github.com/BlackArc-Systems/process-rig.git
@@ -57,150 +29,127 @@ npm run build
 npm start
 ```
 
-[Open ProcessRig locally](http://127.0.0.1:7310) at `http://127.0.0.1:7310`. No provider account is needed: with no models configured, ProcessRig runs in **demo mode** with canned worker output so you can walk the whole flow.
+Open [ProcessRig at 127.0.0.1:7310](http://127.0.0.1:7310). With no model connected, the bundled factory runs in **demo mode** with scripted worker output.
 
-1. Select **Try a sample** to fill the composer, then select **Start run**.
-2. When the thread reaches the approval gate, open **Review draft**. Edit a file and save a revision, or leave feedback and select **Request changes**. Approve the latest draft to start implementation.
-3. Follow each stage in the thread. For model-backed work, inspect the verification results and download any generated files or Git patch.
+1. Select **Try a sample**, then **Start run**. The coding factory starts with a request to add a CSV export.
+2. Open **Review draft** when Plumb reaches the approval gate. Read the proposal, design, requirements, and tasks. Save an edit, request changes, or approve the revision.
+3. Watch Rivet implement and check the work, then open the **Trace** and Folio's handoff. Demo mode illustrates the flow. With a model and a repository configured, a run can produce files, verification evidence, and a Git patch.
 
-Copy `.env.example` to `.env` to change the defaults, or open **Settings** to add provider keys. [Configure worker models](docs/operations.md#assign-models-to-workers)
+[Configure a model](docs/operations.md#configure-model-backed-work) · [Register a repository](docs/operations.md#register-repositories) · [Configure a verification runner](docs/operations.md#verification-runner)
 
-## Business workflow examples
+## How it works
 
-Create a factory in **Factory → Blueprint & files → New factory**, or import the example folder directly.
+![Animated ProcessRig factory. Plumb drafts the request, the packet pauses at a human approval gate, Rivet builds it, a check sends it back for repair, and Folio prepares the handoff.](docs/assets/readme-factory.gif)
 
-| Template | Flow | Output |
-| --- | --- | --- |
-| **Quoting** | Poll a labeled Gmail mailbox through Composio, look up SKU costs through a read-only ERP API, and approve or return the verified quote for rework. | A customer quote and a separate internal cost review with ERP references. |
-| **Service intake** | Classify a service request, prepare the response and proposed action, and review it before handoff. | An approved service handoff and draft response. |
-| **Coding workflow** | Load an operator-provided factory template, choose planning and review stages, and gate implementation on an approved OpenSpec package. | A spec, verification evidence, and a reviewed patch. |
+The **factory** defines how the team works. Its **blueprint** names the stages, workers, and decision points. A **thread** holds one work order, from intake through its decisions and artifacts.
 
-[Quoting example and ERP contract](factories/examples/quoting/README.md) · [Service intake example](factories/examples/service-intake/) · [Connect mail and schedule intake](docs/operations.md#use-composio-email-for-quote-intake)
+| Stage | What happens |
+| --- | --- |
+| **Intake** | Write a request, attach source files, or start from a schedule, webhook, or connected event feed. |
+| **Plan** | Plumb turns the brief into an [OpenSpec](https://github.com/Fission-AI/OpenSpec) proposal, design, requirements, and tasks. A worker can pause the run to ask for information or a file. |
+| **Decide** | Review the draft at the gate, edit it when available, send it back with feedback, or approve the revision you want the builder to use. |
+| **Build and check** | Rivet implements the approved work in an isolated Git workspace. A configured runner can execute checks and attach their results. |
+| **Hand off** | Folio summarizes the change, verification, and open items. Download the artifacts or patch, or publish a draft pull request to an enabled GitHub project. |
+
+The bundled coding factory provides Plumb, Rivet, and Folio. Add a specialist or an independent review stage when your workflow calls for one. Define parallel checks, joins, and rework routes in the blueprint.
+
+<details>
+<summary>Watch a draft go through revision, approval, and artifact review</summary>
+<br>
+
+![An animated sample workspace opens the OpenSpec artifact, requests a change, shows the revision diff, approves version 2, and opens the resulting CSV.](docs/assets/readme-review-flow.gif)
+
+The animations are scripted product-site examples. Run the interactive versions from this repository with `npm run dev:site`, then open [the product site](http://127.0.0.1:4176/). The workspace screenshots below come from the running application.
+
+</details>
 
 ## A quick tour
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/assets/thread-approval-gate.webp" alt="A thread paused at the approval gate, asking the operator to approve the OpenSpec change"/>
-      <p><b>Approval gates.</b> The run pauses until you decide. Add a note, request changes, reject, or approve.</p>
+      <a href="docs/assets/readme-review.webp"><img src="docs/assets/readme-review.webp" alt="A BlackArc thread with the OpenSpec draft and revision controls open in the review drawer"></a>
+      <p><b>Review the work.</b> Open the artifact at a gate, inspect its files, and keep the revision and your decision together.</p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/assets/draft-review.webp" alt="Draft review panel showing the OpenSpec proposal with revision history and an Edit file button"/>
-      <p><b>Versioned draft review.</b> Read the generated spec file by file. Edit in place and save a new revision.</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/assets/thread-trace.webp" alt="Thread trace listing every event, filterable by tools, verification, routing, review, and hooks"/>
-      <p><b>Full trace.</b> Every stage, tool call, routing decision, gate, and hook, filterable and timestamped.</p>
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/assets/blueprint-view.webp" alt="Blueprint canvas showing Start, Design, Approval, Implement, Document, and End nodes"/>
-      <p><b>Live blueprint.</b> See the workflow as a graph and where each thread is right now.</p>
+      <a href="docs/assets/readme-blueprint.webp"><img src="docs/assets/readme-blueprint.webp" alt="The coding blueprint with stages, an approval gate, and the selected stage’s routing details"></a>
+      <p><b>Follow the blueprint.</b> See current runs, nested scopes, parallel paths, and where a review can send work back.</p>
     </td>
   </tr>
   <tr>
-    <td width="50%" valign="top">
-      <img src="docs/assets/factory-studio.png" alt="Factory Studio with the visual blueprint editor and source file tools"/>
-      <p><b>Factory Studio.</b> Edit stages visually or as source, import worker folders, and save validated revisions.</p>
+    <td valign="top">
+      <a href="docs/assets/readme-worker-chat.webp"><img src="docs/assets/readme-worker-chat.webp" alt="Worker Chat showing the Plumb, Rivet, and Folio roles and a message composer"></a>
+      <p><b>Talk to a worker.</b> Choose a specialist in Worker Chat, ask a question, and reopen the conversation later.</p>
     </td>
-    <td width="50%" valign="top">
-      <img src="docs/assets/governance.webp" alt="Governance page showing factory policy and per-worker runner, network, secrets, and tools"/>
-      <p><b>Governance.</b> One page for factory policy, per-worker tools and network rules, and the audit trail.</p>
+    <td valign="top">
+      <a href="docs/assets/readme-studio.webp"><img src="docs/assets/readme-studio.webp" alt="Factory Studio showing the bundled factory’s source files and YAML blueprint"></a>
+      <p><b>Build your team.</b> Create or import workers, give them skills and tools, assign models, and activate a validated factory revision.</p>
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <a href="docs/assets/readme-trace.webp"><img src="docs/assets/readme-trace.webp" alt="A completed coding thread with its event trace, run details, and artifacts"></a>
+      <p><b>Inspect the evidence.</b> See tool calls, stage results, approvals, and retries. Open the failed attempt and resume from its checkpoint.</p>
+    </td>
+    <td valign="top">
+      <a href="docs/assets/readme-metrics.webp"><img src="docs/assets/readme-metrics.webp" alt="Metrics with period, project, and workflow filters and a summary of run outcomes"></a>
+      <p><b>Find runs that need attention.</b> Filter outcomes by period, project, or workflow. Open the failed run from its list or investigate blocked work in Improve.</p>
     </td>
   </tr>
 </table>
 
+### Evaluate and improve a factory
+
+![The Evaluation page showing the Release notes benchmark suite, configuration choices, and benchmark run history.](docs/assets/readme-evaluation.webp)
+
+- **Score a completed thread.** Select a scorer, run it against the thread, and inspect the result and its rationale. A configured scorer can use a model judge or test recorded stage data directly.
+- **Compare configurations.** Run the same benchmark tasks against multiple configurations. Inspect scores, elapsed time, and token usage for the trials that produced the result.
+- **Keep the history.** Compare factory revisions or restore a saved revision. Existing threads retain the definition they started with. Use **Improve** to investigate failures, rejections, and runs that need input.
+
+[Evaluation and workspace navigation](docs/operations.md#navigate-the-workspace) · [Data scorers](docs/behaviors.md#score-with-data) · [Bundled benchmark suite](factories/minimal/benchmarks/release-notes/)
+
+## What you can build with it
+
+| Capability | How it fits into a run |
+| --- | --- |
+| **File intake and worker questions** | Supply Excel `.xlsx`, CSV, TSV, PDFs with selectable text, or text and structured files when starting a thread or answering a worker. Workbook context includes worksheet rows and cell fill colors. |
+| **Models by worker** | Assign OpenAI, Anthropic, Gemini, a supported Claude or ChatGPT account, or an OpenAI-compatible endpoint. Different workers can use different models, including local ones. |
+| **Custom workers and reusable skills** | Define a role in Markdown, attach a playbook or ordered skill stack, and specify the tools that worker may use. A dedicated worker can answer routine questions from other workers when configured. |
+| **Automation and integrations** | Start work on a schedule, from signed webhooks, from Jira or a JSON feed, or from supported email intake. Connect approved MCP, HTTP, Composio, or web research tools. |
+| **Branches, gates, and hooks** | Run independent steps in parallel workspaces, join the results, route on typed outputs, or start a related workflow when a stage finishes. An approval can pause work for a human. |
+| **Deterministic behaviors** | Run a lookup, calculation, or check in a locked runner with typed input and output. Its result can determine the next stage without a model call. |
+| **Durable recovery and workspaces** | Keep waiting requests and run history across restarts. Retry a failed stage from its checkpoint. Persistent workspaces can carry pinned state across runs with controlled write-back. |
+| **Review and delivery** | Inspect artifact revisions, approval notes, tool activity, and verification results. Package the approved output as downloadable files, a Git patch, or a draft PR for an enabled project. |
+
+The checked-out workspace uses the **BlackArc theme** by default. Pick a theme under **Settings → Appearance** and use the top-bar control to switch light and dark mode. See [release notes](docs/release-notes.md) for the distinction between the current checkout and prior releases.
+
+## Business workflow examples
+
+Create a factory under **Factory → Blueprint & files → New factory**, or import an example folder.
+
+| Factory | A typical run | Output |
+| --- | --- | --- |
+| [Software delivery](factories/minimal/) | Turn a request into an OpenSpec change, approve it, implement it, and record the checks. | Reviewed spec, verification evidence, and a Git patch or configured draft PR. |
+| [Sales quoting](factories/examples/quoting/) | Read a labeled Gmail request, look up item costs in a read-only ERP connection, and send the price through review. | Customer quote and separate internal cost review. |
+| [Service intake](factories/examples/service-intake/) | Classify a request, draft a reply, and review the proposed action before handoff. | Approved handoff and draft response. |
+| [Quoting with behaviors](factories/examples/quoting-blocks/) | Put repeatable parts of quoting into typed code steps and keep model workers for the language tasks. | A quote with calculation and approval evidence. |
+
 ## Think in work orders
 
-A **factory** is the setup for a team. A **thread** is one work order that moves through it.
-
-![Factory and work order relationships, from the blueprint and its workers to threads, workspaces, and artifacts](docs/assets/work-orders.svg)
-
-| Concept | In a work order |
+| Concept | Meaning |
 | --- | --- |
-| **Factory** | The team setup. It defines the roles, instructions, workflow, and tools available for a kind of work. Saving edits creates a revision for new threads. |
-| **Blueprint** and **stage** | The workflow and its steps. A stage assigns a worker, describes a task, and tells ProcessRig where to go next. |
-| **Worker** and **skill** | The role and the reusable playbook. A Release reviewer is a worker. A checklist for reviewing a release is a skill that several workers can use. |
-| **Model** and **provider** | The AI that does the work and the service that runs it. Plumb and Rivet can use the same model or different models, including local and hosted ones. |
-| **Tool** and **connection** | A tool is an action the worker can take, such as reading a file or looking up a ticket. A connection gives an approved tool access to a particular service or account. |
-| **Gate** | A review step. The thread pauses while an operator decides whether to proceed. |
-| **Thread**, **run**, and **workspace** | The work order, its execution, and the isolated Git working copy used for changes. A standalone worker conversation can continue in the same thread. |
-| **Artifact** | Something you can review or take away, such as an OpenSpec proposal, generated report, Git patch, or draft pull request. |
-| **Automation**, **cron**, and **trigger** | An intake rule, a calendar schedule, and the event that starts work. For example, start a release review every Monday or start a workflow when an approved event feed returns a new item. |
-| **Lifecycle hook** | A handoff from one run to another. When a selected stage finishes, start a review in this factory or another one. The original run can continue immediately or wait for a required review. [Configure lifecycle hooks](docs/operations.md#start-a-run-from-a-lifecycle-event) |
+| **Factory** | The long-lived definition of the team, its workflows, models, tools, and policies. |
+| **Blueprint** | The executable graph for one kind of work, including stages, transitions, branches, and gates. |
+| **Worker** | A specialist with role instructions, a model assignment, skills, and an allowed set of tools. |
+| **Thread** | One run or standalone worker conversation, with a pinned factory definition and a history of events. |
+| **Artifact** | A piece of work you can inspect, approve, or download. Examples include an OpenSpec draft, a report, and a patch. |
+| **Behavior** | A deterministic step with a typed input and output. Its stored result can route or score a run. |
 
-**Open Factory Spec** describes the factory and how it works. **OpenSpec** describes one software change through its proposal, design, requirements, and tasks. [ProcessRig’s OFS guide](docs/open-factory-spec.md) · [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) · [OpenSpec](https://github.com/Fission-AI/OpenSpec)
-
-## Architecture
-
-![ProcessRig architecture: operators and intake, the Node.js control plane, outbound models, tools, verification and GitHub, and one local data directory](docs/assets/architecture.svg)
-
-### The life of a run
-
-![The life of a run, from intake and spec approval through implementation, verification, and delivery](docs/assets/run-lifecycle.svg)
-
-### Thread states
-
-![Thread states, including operator input, approval, required reviews, and retry from a failed stage](docs/assets/thread-states.svg)
-
-Stages run one after another or in parallel branches, each in its own copy of the workspace. A thread can be canceled while it is queued, running, or waiting.
-
-When a worker needs information or a file, reply in the same thread to resume it. You can also name a worker that answers other workers' questions, so an unattended run keeps going. Approvals still come to you. After a stage failure, inspect the failed attempt’s patch and retry from the stage checkpoint. [Worker input and stage recovery](docs/operations.md#respond-to-a-worker-or-retry-a-stage)
-
-### Repository layout
-
-```text
-processrig/
-├── apps/
-│   ├── server/          HTTP API, SSE events, thread pump, automations, static web
-│   ├── web/             React + Vite workspace and Factory Studio
-│   └── cli/             `validate` for CI, `behavior` and `workspace` commands
-├── packages/
-│   ├── engine/          Blueprint state machine, routing, OpenSpec stages
-│   ├── harness-api/     Worker loop: model rounds, file tools, verify, delegation
-│   ├── ofs-loader/      Open Factory Spec loading, validation, shared components
-│   ├── factory-policy/  Tool allowlists, protected paths, network hosts, hooks
-│   ├── model-providers/ OpenAI, Anthropic, Gemini, ChatGPT plan, compatible endpoints
-│   ├── mcp-tools/       MCP over Streamable HTTP, writes only when allowed
-│   ├── http-tools/      Approved HTTP tool definitions
-│   ├── composio/        App lookups, plus approved writes for Gmail, Calendar, Sheets, Twilio
-│   ├── behaviors/       Jobs in code: manifests, sources, host calls
-│   ├── run-data/        Versioned stage data
-│   ├── workspaces/      Persistent workspaces: pins, state changes, write-back
-│   ├── secrets/         Shared secrets that tools read by name
-│   ├── sandbox/         Docker verification (local or remote) and behavior runs
-│   ├── github-delivery/ Branch push and draft pull requests
-│   ├── automation/      Schedules and lifecycle hooks
-│   ├── event-sources/   JSON feed and Jira JQL intake
-│   ├── evaluation/      Scorers, model judges, benchmarks
-│   └── run-store/       SQLite persistence for threads and events
-├── behaviors/           Behaviors that any factory can use
-├── factories/minimal/   The bundled coding factory (Plumb, Rivet, Folio)
-├── factories/examples/  Quoting, service intake, and workspace examples
-└── docs/                Operations, deployment, enterprise, OFS guides
-```
+[Open Factory Spec](docs/open-factory-spec.md) describes the factory. [OpenSpec](https://github.com/Fission-AI/OpenSpec) describes an individual software change.
 
 ## Factories as code
 
-A factory is a plain folder. This is the bundled one:
-
-```text
-factories/minimal/
-├── factory.yaml            Blueprint, stages, gates, standalone workers
-├── stages/                 research.md · implement.md · document.md
-├── workers/
-│   ├── plumb/worker.md
-│   ├── rivet/worker.md
-│   └── folio/worker.md + skills/
-├── runners/node-linux.yaml Approved verification image
-├── scorers/                Evaluation rubrics
-├── benchmarks/             Repeatable task suites
-└── webhooks/               Intake definitions
-```
-
-And the blueprint at its heart:
+A factory is a directory of YAML and Markdown. The [bundled software factory](factories/minimal/) includes worker instructions, stage prompts, a runner definition, a webhook, a scorer, and a benchmark suite. The planning gate lives in the blueprint.
 
 ```yaml
 blueprint:
@@ -209,7 +158,6 @@ blueprint:
     to: research
   stages:
     research:
-      displayName: Design the change
       worker: plumb
       prompt: { file: stages/research.md }
       gates:
@@ -217,123 +165,62 @@ blueprint:
           prompt: Approve the OpenSpec change for implementation?
       to: implement
     implement:
-      displayName: Implement the change
       worker: rivet
       prompt: { file: stages/implement.md }
       to: document
     document:
-      displayName: Document the change
       worker: folio
       prompt: { file: stages/document.md }
       to: end
 ```
 
-Validate any factory from the command line or in CI with `npm run validate`.
+In Factory Studio, create an editable factory, add a file such as `workers/release-reviewer/worker.md`, and assign that worker to a stage. Save to validate and activate the revision. You can also import a complete factory folder or a worker folder with its skills and tool notes.
 
-### Bring a spec or add a worker
+[Create a worker](docs/operations.md#create-a-worker-or-attach-a-specification) · [Author a blueprint](docs/operations.md#author-a-blueprint) · [Schedule work](docs/operations.md#schedule-or-trigger-work)
 
-Use the composer's **Attach input files** paperclip to supply a spec, brief, or other evidence for one thread. You can also give the worker the path to a spec in a registered repository. In the bundled coding workflow, Plumb uses that context to draft the OpenSpec package and the workflow still opens its approval gate.
+## Architecture
 
-Open **Factory → Blueprint & files**. Use **New factory** to start from a template, or **Import factory** to upload an existing Open Factory Spec folder or select its YAML and Markdown files individually. Include `factory.yaml` and the worker files it references. Review the destinations and select **Import and validate**, then **Open factory**.
+ProcessRig runs as a Node.js control plane with a browser workspace and a local SQLite data directory. The control plane executes the blueprint, manages thread state, calls the model endpoints and tools you configure, and hands off verification to a local or standalone runner.
 
-The bundled default factory is read-only in Studio. Upload actions there open a dialog that guides you through creating an editable factory.
+| Location | Responsibility |
+| --- | --- |
+| [`apps/server`](apps/server/) and [`apps/web`](apps/web/) | API, scheduling, event stream, workspace, and Factory Studio |
+| [`packages/engine`](packages/engine/) and [`packages/harness-api`](packages/harness-api/) | Workflow routing, worker runtime, tool calls, and checkpoints |
+| [`packages/sandbox`](packages/sandbox/) and [`packages/run-store`](packages/run-store/) | Verification and behavior runners, SQLite state |
+| [`factories/`](factories/) and [`behaviors/`](behaviors/) | Bundled workflows and reusable deterministic jobs |
+| [`apps/site`](apps/site/) | Buildable product site and interactive illustrations |
 
-- To write a worker from scratch, select **New source file**, enter `workers/<id>/worker.md`, and choose **Add file**. Edit the generated instructions.
-- To reuse a worker, select **Upload worker folder** and choose the folder with `worker.md` at its root. Review the worker ID and the Markdown files under `skills/` and `tools/`. Optionally select **Show in Worker Chat**, then select **Add worker folder to draft**.
-- To upload an individual Markdown or YAML file, select **Upload source file** and review its destination. For a shared skill, choose **Factory skill**.
-
-Choose **Save changes** to validate and activate the draft. Keep reusable instructions in the factory and task-specific material in the thread. [Worker and spec setup](docs/operations.md#create-a-worker-or-attach-a-specification)
-
-<details>
-<summary><b>Example: add a release reviewer that runs every Monday</b></summary>
-
-1. Create an editable **Software** factory and open it. Import a Markdown skill to `skills/release-review/SKILL.md` with **Register with this factory** selected. A small playbook is enough to begin.
-
-   ```markdown
-   ---
-   name: release-review
-   description: Review a change against its approved acceptance criteria.
-   ---
-
-   Compare the change with each approved acceptance criterion.
-   Record the evidence, any gaps, and the next action.
-   ```
-
-2. Add `workers/release-reviewer/worker.md` in **Source files** and use these instructions.
-
-   ```markdown
-   ---
-   workerRole: custom
-   description: Reviews completed changes for release readiness.
-   x-blackarc:
-     displayName: Release reviewer
-     skills: [skills/release-review/SKILL.md]
-     tools: [list_files, read_file]
-   ---
-
-   Apply the release-review skill to the completed change.
-   Report blockers and cite the evidence for each conclusion.
-   ```
-
-3. In **Blueprint editor**, select **Implement the change** and choose **Add after selected** with **Worker stage** selected. Name the stage **Review release**, select `release-reviewer` as its **Worker**, and set its prompt to review the implementation against the approved criteria. Use **Add gate** on the new stage if you want a human to accept that review before handoff. Save the draft.
-4. To make the worker available in **Worker Chat**, append `release-reviewer` to `x-blackarc.standaloneWorkers` in `factory.yaml` and save. In **Factory → Worker models**, assign a model if the worker needs one explicitly.
-5. Under **Automations → New schedule**, choose **Start workflow** and **Coding workflow**. Enter `0 9 * * 1` with time zone `America/Chicago` for Mondays at 9 a.m. Select your release repository, write the instructions, check **Enable when saved**, and select **Save schedule**. The schedule starts the whole workflow, including its approval gate. Try the sequence in demo mode or connect a model for a working release review. [Schedule or trigger work](docs/operations.md#schedule-or-trigger-work)
-
-</details>
+[Architecture diagram](docs/assets/architecture.svg) · [Run lifecycle](docs/assets/run-lifecycle.svg) · [Thread states](docs/assets/thread-states.svg)
 
 ## Security model
 
-ProcessRig is built for one trusted operator group per instance. [Enterprise evaluation](docs/enterprise.md) covers the full data flow.
+ProcessRig is designed for a trusted operator group per instance. It binds to loopback by default. Configure operator authentication and a trusted TLS proxy before exposing it. Model and integration credentials are managed on the host, and the factory controls worker tool access and allowed writes. Docker verification can run without network access. GitHub delivery is opt-in for a project and creates draft pull requests after an approved gate.
 
-| Layer | Control |
-| --- | --- |
-| **Access** | Loopback only by default. A shared operator token (24+ characters) is required before you expose it. HttpOnly, SameSite=Strict, 12-hour sessions, or a bearer token for the API. CSP and cross-origin blocking. |
-| **Credentials** | Provider and integration keys stay on the server, encrypted with AES-256-GCM in owner-only files. They never enter worker prompts. |
-| **Worker tools** | Factory and worker allowlists, protected paths, approved network hosts, and `preToolUse` hooks. MCP write tools need explicit `allowWrites`. Composio tools read by default. A write needs a named stage and an approval. |
-| **Verification** | Docker with `--network none`, a read-only root, dropped capabilities, and discarded writes. Run it locally or on a separate host. |
-| **Delivery** | A draft pull request only, only for opted-in projects, and only after at least one approved gate. |
-| **Audit** | Every thread event, gate decision, draft revision, and factory change is recorded. |
-
-Per-user identity and SSO are not part of this release. Report vulnerabilities through the [security policy](SECURITY.md).
+[Access and data](docs/operations.md#access-and-data) · [Enterprise evaluation](docs/enterprise.md) · [Security reporting](SECURITY.md)
 
 ## Run and deploy
 
-Use hosted or local models, scheduled event intake, approved tools, and optional Docker verification. A completed approved change can be delivered as a draft pull request for an opted-in GitHub project. Your own Claude or ChatGPT account can be connected in Settings, and workers can use it for web research. [Account setup](docs/operations.md#connect-your-claude-or-chatgpt-account)
+Use [`.env.example`](.env.example) to configure the host and port, bind repositories, and choose a local data directory. Back up that data directory with the configuration you need to restore it. Set up the model accounts, tools, and GitHub destinations you intend to use. For always-on hosting, see the [systemd deployment guide](docs/systemd.md).
 
-In **Factory**, open **Automations** to schedule work, **Tools & skills** to see its capabilities, and **Runtime** to check configuration. **Settings** holds model providers, shared secrets, the Composio project key, and the GitHub access token and project destinations. [Operations](docs/operations.md#navigate-the-workspace)
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `BSF_HOST` / `BSF_PORT` | `127.0.0.1` / `7310` | Listen address |
-| `BSF_DATA_DIR` | `.blackarc` | The one data directory to back up |
-| `BSF_TOKEN` | unset | Operator token, required off loopback |
-| `BSF_SECURE_COOKIE` | unset | Set `true` behind a TLS proxy |
-| `BSF_PROJECTS` | unset | Register local Git checkouts, for example `{"sample":"/srv/git/sample"}` |
-| `BSF_PROVIDERS` | unset | Server-managed model profiles |
-| `BSF_MODEL_PLUMB` (and others) | unset | Pin a `profile-id:model-id` per starter worker |
-| `BSF_CONCURRENCY` | `2` | Threads that run at once |
-
-See [`.env.example`](.env.example) and [Operations](docs/operations.md) for the full list.
-
-Validate the checkout in CI with `npm ci`, `npm run validate`, `npm test`, and `npm run build`. Run ProcessRig under systemd to start at boot and recover automatically after a crash. [systemd deployment](docs/systemd.md)
+```sh
+npm run validate      # Validate bundled factory definitions
+npm test              # Run the application tests
+npm run build         # Build the workspace application
+npm run build:site    # Build the separate product site
+```
 
 ## Documentation
 
-| Guide | What it covers |
+| Guide | Use it for |
 | --- | --- |
-| [Documentation index](docs/README.md) | Start here: every guide and common tasks |
-| [Operations](docs/operations.md) | Workspace tour, models, workers, automations, hooks, runners, delivery |
-| [systemd deployment](docs/systemd.md) | Service accounts, private access, recovery |
-| [Enterprise evaluation](docs/enterprise.md) | Access, data flow, permissions, backups |
-| [Open Factory Spec guide](docs/open-factory-spec.md) | How ProcessRig reads and extends OFS |
-| [Behaviors](docs/behaviors.md) | Jobs in code, stage data, routing on data, write effects |
-| [Persistent workspaces](docs/workspaces.md) | Folders a run reads, edits, and writes back |
-| [Skill stacks](docs/skill-stacks.md) | Ordered skill layers for a worker |
-| [OFS compatibility ledger](docs/ofs-compatibility-ledger.md) | Supported and extended spec features |
-| [Release notes](docs/release-notes.md) | What changed in each release |
+| [Documentation index](docs/README.md) | Finding the right guide for a task |
+| [Operations](docs/operations.md) | Models, tools, approvals, runners, automations, and GitHub delivery |
+| [Open Factory Spec guide](docs/open-factory-spec.md) and [compatibility ledger](docs/ofs-compatibility-ledger.md) | Implemented spec features and ProcessRig extensions |
+| [Behaviors](docs/behaviors.md), [persistent workspaces](docs/workspaces.md), and [skill stacks](docs/skill-stacks.md) | Building reusable jobs, state, and worker instructions |
+| [Release notes](docs/release-notes.md) | Version history and upgrade steps |
 
 ## License
 
-[Apache License 2.0](LICENSE) · [Security policy](SECURITY.md). Vendored references retain their own licenses.
+[Apache License 2.0](LICENSE). Vendored references retain their own licenses.
 
 <div align="center"><sub>Built by <b>BlackArc</b>.</sub></div>

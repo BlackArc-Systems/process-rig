@@ -25,6 +25,7 @@ import { answererFor, answerResult, escalationCause, keepAnswer, readAnswer, sta
 import { approvalDirection, canSteer, carriedDirections, directionsFor, finishingPrivateStage, privateStagesFor } from './run-directions.mjs'
 import { describeRun } from './run-record.mjs'
 import { checkWorkspaceBindings, createWorkspaceRuntime, stageIsPrivate, stageProviders } from './workspace-runtime.mjs'
+import { attachmentCountLimit, attachmentFormats, attachmentTextLimit, validAttachmentName } from '../../../attachment-formats.mjs'
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -44,17 +45,15 @@ function inputText(value, name, max, optional = false) {
 function inputAttachments(attachments = []) {
   const names = new Set()
   let size = 0
-  if (!Array.isArray(attachments) || attachments.length > 6) throw new HttpError(400, 'Attach up to six text data files')
+  if (!Array.isArray(attachments) || attachments.length > attachmentCountLimit) throw new HttpError(400, 'Attach up to six files')
   for (const file of attachments) {
-    if (!file || typeof file.name !== 'string' || file.name.length > 120 ||
-        !/^[^/\\\x00-\x1f]+\.(csv|tsv|txt|md|json|ya?ml)$/i.test(file.name) ||
-        typeof file.text !== 'string' || names.has(file.name)) {
-      throw new HttpError(400, 'Use uniquely named CSV, TSV, TXT, Markdown, JSON or YAML files')
+    if (!file || !validAttachmentName(file.name) || typeof file.text !== 'string' || names.has(file.name)) {
+      throw new HttpError(400, 'Use uniquely named files. Supported formats are ' + attachmentFormats + '.')
     }
     names.add(file.name)
     size += Buffer.byteLength(file.text)
   }
-  if (size > 48 * 1024) throw new HttpError(413, 'Attachments exceed the 48 KiB total limit')
+  if (size > attachmentTextLimit) throw new HttpError(413, 'Attachment text exceeds the 48 KiB total limit')
   return attachments.map(({ name, text }) => ({ name, text }))
 }
 
@@ -912,12 +911,20 @@ export function createThreads(config, factories, store) {
         ? { ...worker, ...options.workerOverride } : worker) }
     }
     const workers = admittedWorkers(definition, blueprint)
-    const requestedProject = inputText(body.projectId ?? '', 'Project', 80, true) || null
+    const managedProjectId = inputText(body.managedProjectId ?? '', 'Project', 80, true) || null
+    const project = managedProjectId ? store.project(managedProjectId) : null
+    if (managedProjectId && !project) throw new HttpError(400, 'Unknown project')
+    const legacyProjectId = inputText(body.projectId ?? '', 'Repository', 80, true) || null
+    if (managedProjectId && legacyProjectId) throw new HttpError(400, 'Select either a project or a repository')
+    const requestedProject = project ? project.repositoryId : legacyProjectId
     if (requestedProject && (!Object.hasOwn(config.projects, requestedProject) ||
         (definition.projects && !definition.projects.includes(requestedProject)))) throw new HttpError(400, 'Unknown project')
     let repositories
     try { repositories = repositoryPlan(definition, workers, requestedProject, config, options?.benchmark) }
     catch (error) { throw new HttpError(422, error.message) }
+    if (project && !project.repositoryId && repositories.primary) {
+      throw new HttpError(422, 'This workflow requires a repository. Select a repository-backed project.')
+    }
     const modelSelection = {}
     if (config.model) {
       if (definition.composio?.length && !config.composio) throw new HttpError(422, 'Configure BSF_COMPOSIO_API_KEY for this factory')
@@ -948,6 +955,7 @@ export function createThreads(config, factories, store) {
     const id = `thr_${randomUUID()}`
     const thread = fromState({
       id, title, prompt, blueprintId, projectId: repositories.primary, repositoryCheckouts: repositories.checkouts,
+      ...(project && { project }),
       definition, factoryId, automationKey, eventContext, attachments, modelSelection,
       ...(options?.directions?.length && { directions: options.directions }),
       benchmark: options?.benchmark, hookParent: options?.hookParent, hookLineage: options?.hookLineage, hookRootId: options?.hookRootId,
@@ -1148,8 +1156,9 @@ export function createThreads(config, factories, store) {
   function runAgain(id, { messages = true } = {}) {
     const thread = find(id)
     if (!publicThread(thread).canRunAgain) throw new HttpError(409, 'Only a finished workflow run can start again')
-    const { title, prompt, blueprintId, projectId, attachments, factoryId, eventContext } = thread
-    return create({ title, prompt, blueprintId, projectId, attachments }, factoryId, undefined, eventContext,
+    const { title, prompt, blueprintId, project, projectId, attachments, factoryId, eventContext } = thread
+    return create({ title, prompt, blueprintId, ...(project ? { managedProjectId: project.id } : { projectId }), attachments },
+      factoryId, undefined, eventContext,
       { automation: true, directions: messages === false ? undefined : carriedDirections(thread, store.events(id), config) })
   }
 
