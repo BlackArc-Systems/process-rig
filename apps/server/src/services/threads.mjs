@@ -184,7 +184,7 @@ export function createThreads(config, factories, store) {
         if (!child) {
           if (fence || store.hookTreeSize(rootId) >= 64) throw new HttpError(429, 'The run reached its hook dispatch limit.')
           const definition = factoryId === parent.factoryId ? parent.definition : factories.get(factoryId).definition
-          child = create({ title: rule.name.slice(0, 180), prompt: rule.prompt, projectId: rule.projectId, blueprintId: rule.blueprintId },
+          child = create({ title: rule.name.slice(0, 180), prompt: rule.prompt, projectId: rule.projectId, managedProjectId: rule.managedProjectId, blueprintId: rule.blueprintId },
             factoryId, id, { context: { ...event, runId: parentId, factoryId: parent.factoryId, output } },
             { definition, automation: true, workerOverride: rule.workerOverride, hookLineage: lineage,
               hookRootId: rootId, hookParent: { id: parentId, factoryId: parent.factoryId } })

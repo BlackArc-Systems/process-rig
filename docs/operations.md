@@ -72,7 +72,7 @@ In **Blueprint**, expand nested scopes to see their stages and transitions toget
 
 Factory revisions are saved source snapshots. Restoring one updates the active definition and scheduler configuration. Existing threads retain their pinned definitions. For factories managed on disk, use the host checkout to manage history.
 
-**Settings** manages instance-wide **Model providers**, **Secrets**, **Composio**, and **GitHub**. Worker assignments, tool bindings, and the delivery policy belong to the factory definition.
+**Settings** manages instance-wide **Model providers**, **Secrets**, and **Connections**. Worker assignments, tool bindings, and the delivery policy belong to the factory definition.
 
 ## Configure model-backed work
 
@@ -225,7 +225,11 @@ Keep authorization and token renewal with the client that owns the registration.
 > [!IMPORTANT]
 > Verify the granted plan permissions before relying on the connection. [OpenAI plan scope and eligibility](https://developers.openai.com/siwc/token-sharing-open-source)
 
-## Register repositories
+## Create projects and register repositories
+
+Open **Projects → New project**, name the project, and select **Empty workspace** or a registered Git repository. Pick the project when starting a run, configuring a schedule, or setting up an automation. The project groups run history and supplies the starting files. Each run gets its own folder. Docker runs when the workflow uses an approved runner. For state shared across runs, see [Persistent workspaces](workspaces.md).
+
+Change a project's repository from its **Edit** button. Existing runs keep the repository they started with. Future runs use the new assignment.
 
 Use a Git checkout with the intended base commit checked out. The service clones committed repository content for each thread. Choose a fresh workspace to start from an empty Git repository.
 
@@ -234,6 +238,12 @@ Map project IDs to local checkout paths with `BSF_PROJECTS`:
 ```dotenv
 BSF_PROJECTS='{"sample":"/srv/git/sample"}'
 ```
+
+## Add a connection adapter
+
+Add a trusted server module under `apps/server/src/connection-adapters/<id>.mjs` and a React component under `apps/web/src/connection-adapters/<id>.jsx`. ProcessRig finds server modules at startup and includes frontend components at build time. The filenames must share a lowercase ID.
+
+The server module's default export takes the runtime configuration and returns `activate(saved)`, `list(saved)`, `put(next, body)`, and `remove(next)`. Use adapter-specific keys in the shared credential vault. Apply connection state to the runtime via `activate` and return only public status and settings from `list`. The component receives `data`, `busy`, and `save(body, method, message)`. See the [Composio server module](../apps/server/src/connection-adapters/composio.mjs) and [settings component](../apps/web/src/connection-adapters/composio.jsx).
 
 ## Environment variables
 
@@ -582,7 +592,7 @@ ProcessRig stores the definition under `x-blackarc.runnerTools` and adds the too
 
 ### Add the project key
 
-1. In **Settings → Composio**, select **Add key** or **Replace key**.
+1. In **Settings → Connections → Composio**, select **Add key** or **Replace key**.
 2. Enter the project API key and select **Save key**.
 
 Saved keys take effect immediately and override `BSF_COMPOSIO_API_KEY`. Select **Remove key** to fall back to the server environment when configured. Provider authentication happens when ProcessRig uses the connection.
@@ -657,7 +667,7 @@ A worker without a level keeps its earlier file and MCP access and cannot use Co
 
 ### Use Composio email for quote intake
 
-1. Create a **Quoting** factory. Connect a Composio project in **Settings → Composio**, then authorize the Gmail account in the factory's **Tools & skills** tab.
+1. Create a **Quoting** factory. Connect a Composio project in **Settings → Connections → Composio**, then authorize the Gmail account in the factory's **Tools & skills** tab.
 2. Bind `GMAIL_FETCH_EMAILS`. To let an intake worker retrieve the body of a matched message by ID, also bind `GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID`. Use a dedicated mailbox or apply an RFQ label. [Composio Gmail scopes and setup](https://docs.composio.dev/toolkits/gmail)
 3. In **Automations → New schedule**, choose **Poll Gmail · Search email**, enter a Gmail search such as `label:rfq newer_than:7d`, and select **Quote request**. Choose a repository if it supplies a cost catalog or quote tools. Use **Run now** to confirm the result. ProcessRig deduplicates by message ID per automation.
 4. Supply cost evidence through an approved tool, repository, or file attachment. Review the customer draft separately from the internal costs and margin. Approve it for handoff or return it for corrections. The quote and internal report are downloadable artifacts.
@@ -875,7 +885,7 @@ Benchmark threads do not dispatch lifecycle hooks.
 
 #### Connect Jira through the app
 
-1. Open **Settings → Jira**.
+1. Open **Settings → Connections → Jira**.
 2. Enter the Jira Cloud site, account email, API token, and issue filter.
 3. Select **Test and save**. The test runs the read-only search and shows how many issues matched.
 4. In **Factory → Automations**, choose **Poll feed · jira-factory** to use the connection.
@@ -924,7 +934,7 @@ Set `itemsPath` when the tool returns an object containing its event array.
 ### Set up GitHub
 
 1. Register your local Git checkouts in `BSF_PROJECTS`.
-2. Open **Settings → GitHub**, select **Add key** or **Replace key**, and save the GitHub access token.
+2. Open **Settings → Connections → GitHub**, select **Add key** or **Replace key**, and save the GitHub access token.
 3. Select **Edit destinations**, enter each selected project's `owner/repository` and base branch, and choose **Save destinations**. The base defaults to `main`.
 
 Stored settings take effect immediately. **Remove key** restores the `BSF_GITHUB_TOKEN` fallback when configured. Saving destinations replaces the `BSF_GITHUB` map. **Use environment** restores that map independently of the token.

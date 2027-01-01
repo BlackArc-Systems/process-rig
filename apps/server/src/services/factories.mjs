@@ -348,6 +348,7 @@ export async function openFactories(dataDir, configuredDirectory, starterDirecto
       ...(hook?.waitForCompletion && { waitForCompletion: true }),
       ...(hook?.includeOutput && { includeOutput: true }),
       ...(body.projectId && { projectId: body.projectId }),
+      ...(body.managedProjectId && { managedProjectId: body.managedProjectId }),
       ...(body.source && { eventSource: body.source }),
       ...(body.poll && { poll: body.poll }),
     }
@@ -364,7 +365,7 @@ export async function openFactories(dataDir, configuredDirectory, starterDirecto
       if (existingMetadata?.triggers?.length !== 1 || existingMetadata.triggers[0].provider !== 'processrig' ||
           Object.keys(existingMetadata).some((key) => !['displayName', 'triggers', 'enabled', 'x-blackarc'].includes(key)) ||
           Object.keys(existingMetadata['x-blackarc'] ?? {}).some((key) =>
-            !['enabled', 'blueprintId', 'targetFactory', 'waitForCompletion', 'includeOutput', 'projectId'].includes(key))) {
+            !['enabled', 'blueprintId', 'targetFactory', 'waitForCompletion', 'includeOutput', 'projectId', 'managedProjectId'].includes(key))) {
         throw new HttpError(422, 'Edit this hook in Studio to preserve its source settings')
       }
     }

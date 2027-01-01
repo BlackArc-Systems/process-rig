@@ -50,7 +50,6 @@ export default function jiraAdapter(config) {
       } catch {
         throw new ProviderCredentialError(422, 'Jira search failed. Check the site, token permissions, and JQL filter.')
       }
-
     },
     remove(next) { delete next.jira },
   }

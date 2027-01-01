@@ -1,3 +1,4 @@
+import ProjectTargetOptions, { projectTarget } from "./ProjectTargetOptions";
 import React, { useEffect, useState } from "react";
 import { CalendarClock, CircleAlert, Play, Plus, Waypoints } from "lucide-react";
 import { request } from "./client";
@@ -33,7 +34,7 @@ function ScheduleForm({ factory, options, save, busy, webhook = false }) {
       }
     }
     save({ id: slug(name), name, cron: data.cron, timezone: data.timezone, blueprintId: data.blueprintId,
-      projectId: data.projectId, prompt: data.prompt, enabled: data.enabled === "on", ...action });
+      ...projectTarget(factory, data.projectId), prompt: data.prompt, enabled: data.enabled === "on", ...action });
   }}>
     <label>{webhook ? "Automation name" : "Schedule name"}<input required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} placeholder={webhook ? "Inbound ticket" : "Jira intake"}/></label>
     {webhook ? <label>Webhook source<select name="webhookSource" required>
@@ -47,7 +48,7 @@ function ScheduleForm({ factory, options, save, busy, webhook = false }) {
     </select></label>}
     {!webhook && <ScheduleFields/>}
     <label>Workflow or worker<select name="blueprintId" aria-label="Workflow or worker">{factory.blueprints.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select></label>
-    <label>Repository<select name="projectId" aria-label="Repository"><option value="">New workspace</option>{factory.projects.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select></label>
+    <label>Project or workspace<select name="projectId"><ProjectTargetOptions factory={factory}/></select></label>
     {gmail && <>
       <label>Gmail search filter<input name="gmailQuery" required defaultValue="label:rfq newer_than:7d"/></label>
       <label>Messages per poll<select name="gmailLimit" defaultValue="20">

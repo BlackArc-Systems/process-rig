@@ -4,7 +4,7 @@ import { openProviderCredentials, ProviderCredentialError } from './services/pro
 import { openModelAccounts } from './services/model-accounts.mjs'
 import { openSecrets } from './services/secrets.mjs'
 import { createSecrets } from '../../../packages/secrets/src/index.mjs'
-import { registeredRepositories, saveProject } from './services/projects.mjs'
+import { projectTargets, registeredRepositories, saveProject } from './services/projects.mjs'
 import { openIntegrationSettings } from './services/integration-settings.mjs'
 import { createAutomationScheduler } from './services/automations.mjs'
 import { createTicketUpdates } from './services/ticket-updates.mjs'
@@ -149,10 +149,6 @@ async function serveWeb(request, response, webDir, pathname) {
 }
 
 function factorySummary(definition, config, factoryId, managedProjects) {
-  const repositories = registeredRepositories(config.projects)
-  const projects = repositories.filter(({ id }) =>
-    (definition.projects?.includes(id) ?? true) &&
-    (!definition.repositories?.length || definition.repositories.some(({ key }) => config.repositoryBindings?.get(key) === id)))
   return {
     ...definition,
     blueprints: definition.blueprints.filter((blueprint) => !blueprint.internal),
@@ -180,12 +176,7 @@ function factorySummary(definition, config, factoryId, managedProjects) {
         return { ...worker, model: null, modelConfigured: false, modelError: error.message }
       }
     }),
-    projects,
-    ...(managedProjects && { projectRepositories: repositories, managedProjects: managedProjects.map((project) => ({
-      ...project, available: project.repositoryId === null
-        ? !definition.repositories?.some(({ deferred }) => !deferred)
-        : projects.some(({ id }) => id === project.repositoryId),
-    })) }),
+    ...projectTargets(definition, config, managedProjects),
     mode: config.model ? 'model' : 'demo',
     workerTimeoutMinutes: config.workerTimeoutMinutes ?? null,
     authEnabled: Boolean(config.token),
@@ -234,7 +225,7 @@ export async function startServer(config = readConfig()) {
     if (typeof context !== 'string' || context.length > 3000) throw new HttpError(400, 'Automation context must be up to 3,000 characters')
     const prompt = automation.prompt + (context.trim() ? '\n\nTrigger context:\n' + context.trim() : '')
     return threads.create({ title: automation.name.slice(0, 180), prompt,
-      blueprintId: automation.blueprintId, projectId: automation.projectId }, factoryId, key, evidence,
+      blueprintId: automation.blueprintId, projectId: automation.projectId, managedProjectId: automation.managedProjectId }, factoryId, key, evidence,
     { automation: true, workerOverride: automation.workerOverride })
   }
 
@@ -499,13 +490,24 @@ export async function startServer(config = readConfig()) {
         ]
         const targets = factories.list().map(({ id, name }) => {
           const definition = factories.get(id).definition
+          const { projects, managedProjects } = projectTargets(definition, config, store.projects())
           return { id, name, blueprints: definition.blueprints.filter(({ internal }) => !internal)
-            .map(({ id, name }) => ({ id, name })), projects: factorySummary(definition, config, id).projects }
+            .map(({ id, name }) => ({ id, name })), projects, managedProjects }
         })
         return json(response, 200, { sources: [...(config.eventSources?.keys() ?? [])], tools, targets })
       }
       if (automationId && !automationAction && method === 'PUT') {
-        const result = await factories.saveAutomation(id, automationId, await readBody(request))
+        const body = await readBody(request)
+        if (body.managedProjectId) {
+          const project = typeof body.managedProjectId === 'string' && store.project(body.managedProjectId)
+          if (!project || body.projectId) throw new HttpError(400, 'Choose a registered project or repository')
+          const targetId = body.hook?.targetFactory || id
+          const target = factories.get(targetId).definition
+          if (!projectTargets(target, config, [project]).managedProjects[0].available) {
+            throw new HttpError(422, 'The selected project is unavailable for the target factory')
+          }
+        }
+        const result = await factories.saveAutomation(id, automationId, body)
         scheduler.tick()
         return json(response, 200, result)
       }

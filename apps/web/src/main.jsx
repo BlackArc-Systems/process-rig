@@ -20,6 +20,7 @@ import "@fontsource-variable/space-grotesk";
 import "./style.css";
 import "./themes.css";
 import BlueprintView from "./BlueprintView";
+import ProjectTargetOptions, { projectTarget } from "./ProjectTargetOptions";
 import { Improvements, Metrics, Projects, ProjectPicker, RevisionHistory, Workers, projectMatches, projectOptions } from "./Operations";
 import ArtifactReview, { DeliverablePreview } from "./ArtifactReview";
 import { request, threadPath, patchUrl, failedPatchUrl } from "./client";
@@ -113,7 +114,6 @@ function Composer({ factory, blueprints = factory.blueprints, initial = {}, crea
   const [dragging, setDragging] = useState(false);
   const blueprint = blueprints.find((item) => item.id === blueprintId) || blueprints[0];
   const focusedChat = blueprints.length === 1 && Boolean(blueprint?.conversational);
-  const managedProjects = (factory.managedProjects ?? []).filter(({ available }) => available);
   useEffect(() => {
     if (initial.focus && input.current) {
       const end = input.current.value.length;
@@ -134,8 +134,7 @@ function Composer({ factory, blueprints = factory.blueprints, initial = {}, crea
     event?.preventDefault();
     if (!blueprint || !prompt.trim() || busy || loadingFiles) return;
     const title = shortTitle(prompt) || "Untitled request";
-    const target = managedProjects.some(({ id }) => id === projectId) ? { managedProjectId: projectId } : { projectId };
-    create({ title, prompt: prompt.trim(), blueprintId: blueprint.id, ...target, attachments: attachments.map(({ name, text }) => ({ name, text })) });
+    create({ title, prompt: prompt.trim(), blueprintId: blueprint.id, ...projectTarget(factory, projectId), attachments: attachments.map(({ name, text }) => ({ name, text })) });
   }
   return <form className={"composer" + (dragging ? " dragging" : "") + (focusedChat ? " focused-chat" : "")} onSubmit={submit}
     onDragOver={(event) => {
@@ -178,13 +177,7 @@ function Composer({ factory, blueprints = factory.blueprints, initial = {}, crea
         {blueprints.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select><ChevronDown size={12}/></label>}
       <label className="picker"><GitBranch size={15}/><select aria-label="Project or workspace" value={projectId} onChange={(event) => setProject(event.target.value)}>
-        <option value="">New workspace</option>
-        {managedProjects.length > 0 && <optgroup label="Projects">
-          {managedProjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </optgroup>}
-        {factory.projects.length > 0 && <optgroup label="Repositories">
-          {factory.projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </optgroup>}
+        <ProjectTargetOptions factory={factory}/>
       </select><ChevronDown size={12}/></label>
       <label className="attach-picker" title="Attach input files"><Paperclip size={17}/>
         <input type="file" aria-label="Attach input files" multiple accept={attachmentAccept} disabled={loadingFiles}

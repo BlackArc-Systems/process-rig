@@ -38,6 +38,8 @@ test('operator integration settings persist managed credentials without returnin
     await start()
     assert.equal((await fetch(base + path)).status, 401)
     const initial = await (await call(path)).json()
+    assert.deepEqual(Object.keys(initial).sort(), ['composio', 'github', 'jira'])
+    assert.equal((await call(path + '/unknown-adapter', 'PUT', {})).status, 404)
     assert.equal(initial.composio.credential, 'environment')
     assert.equal(initial.github.credential, 'environment')
     assert.equal(initial.github.destinations[0].repo, 'acme/default-repo')

@@ -531,6 +531,10 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
     }
     const schedules = normalizeSchedules(data.triggers, rule);
     if (new Set(schedules.map(({ id }) => id)).size !== schedules.length) throw new Error(file + ': schedule names must be unique');
+    if (rule.managedProjectId !== undefined &&
+        (typeof rule.managedProjectId !== 'string' || !/^prj_[a-f0-9-]{36}$/.test(rule.managedProjectId) || rule.projectId)) {
+      throw new Error(file + ': choose a managed project or a repository');
+    }
     const { source, jql, poll } = normalizePoll(rule);
     if (poll?.kind === 'composio' && composio.some(({ slug, access }) => access === 'write' && slug === poll.tool)) {
       throw new Error(file + ': scheduled polls can only use read tools');
@@ -558,7 +562,8 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
       requiredRepos: [...(baseWorker.requiredRepos ?? []), ...(data.requiredRepos ?? []).map((reference) => repositories.lookup(reference, file).key)],
     } : undefined;
     automations.push({ id: entry.name, name: data.displayName ?? entry.name, enabled: data.enabled !== false && rule.enabled !== false,
-      everyMinutes: rule.everyMinutes, schedules, source, ...(jql && { jql }), poll, projectId: rule.projectId, blueprintId, prompt, webhookTriggers, workerOverride, ...lifecycle });
+      everyMinutes: rule.everyMinutes, schedules, source, ...(jql && { jql }), poll, projectId: rule.projectId,
+      ...(rule.managedProjectId && { managedProjectId: rule.managedProjectId }), blueprintId, prompt, webhookTriggers, workerOverride, ...lifecycle });
   }
   const { scorers, suites } = await loadEvaluation({ manifest, entries, read, parseYaml, isCanonicalSharedId,
     validate: (kind, data, location) => validate(ajv, kind, data, location), workers, blueprints });

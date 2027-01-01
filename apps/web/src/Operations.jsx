@@ -52,11 +52,16 @@ export function Projects({ factory, runs, start, refresh }) {
   async function save(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const repositoryId = form.get("repositoryId");
+    if (repositoryId === null) {
+      setError("Select an available repository or an empty workspace.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
       const path = editing.id ? "/projects/" + encodeURIComponent(editing.id) : "/projects";
-      await request(path, { name: form.get("name"), repositoryId: form.get("repositoryId") || null }, editing.id ? "PUT" : "POST");
+      await request(path, { name: form.get("name"), repositoryId: repositoryId || null }, editing.id ? "PUT" : "POST");
       refresh();
       edit(null);
     } catch (failure) {

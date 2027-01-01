@@ -46,13 +46,13 @@ function DestinationSettings({ github, busy, onSave }) {
 
 export default function GithubSettings({ data, busy, save }) {
   return <section className="pc-panel" aria-label="GitHub settings">
-  <div className="pc-header"><span className="pc-mark"><Github size={19} aria-hidden="true"/></span><div>
-    <h2>GitHub</h2><p>Set the token and project destinations used to publish draft pull requests.</p>
-  </div></div>
-  <ConnectionCredential status={data} secretName="GitHub access token" field="token" busy={busy}
-    onSave={(body) => save(body, "PUT", "GitHub access token saved.")}
-    onRemove={() => save({ token: null }, "PUT", "Stored GitHub token removed.")}/>
-  <DestinationSettings github={data} busy={busy}
-    onSave={(body, message) => save(body, "PUT", message)}/>
-</section>;
+    <div className="pc-header"><span className="pc-mark"><Github size={19} aria-hidden="true"/></span><div>
+      <h2>GitHub</h2><p>Set the token and project destinations used to publish draft pull requests.</p>
+    </div></div>
+    <ConnectionCredential status={data} secretName="GitHub access token" field="token" busy={busy}
+      onSave={(body) => save(body, "PUT", "GitHub access token saved.")}
+      onRemove={() => save({ token: null }, "PUT", "Stored GitHub token removed.")}/>
+    <DestinationSettings github={data} busy={busy}
+      onSave={(body, message) => save(body, "PUT", message)}/>
+  </section>;
 }

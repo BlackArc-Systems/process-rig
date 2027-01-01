@@ -1,3 +1,4 @@
+import ProjectTargetOptions, { projectTarget } from "./ProjectTargetOptions";
 import React, { useState } from "react";
 import { Waypoints } from "lucide-react";
 import { joinEvents, lifecycleEvents, outputEvents } from "../../../packages/automation/src/lifecycle.mjs";
@@ -23,7 +24,7 @@ export default function HookForm({ factory, targets, rule, preset, busy, save })
     }
     if (data.ok) filter.ok = data.ok === "success";
     save({ name: data.name, enabled: data.enabled === "on", blueprintId: data.targetWorkflow,
-      projectId: data.projectId, prompt: data.prompt, hook: {
+      ...projectTarget(target, data.projectId), prompt: data.prompt, hook: {
         event, filter, targetFactory: destination, waitForCompletion: canWait && data.wait === "wait",
         includeOutput: canShare && data.includeOutput === "on",
       } }, rule?.id);
@@ -60,9 +61,8 @@ export default function HookForm({ factory, targets, rule, preset, busy, save })
       <option value="" disabled>Choose a workflow or worker</option>
       {target?.blueprints.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
     </select></label>
-    <label>Repository<select name="projectId" key={destination} defaultValue={rule?.projectId ?? ""}>
-      <option value="">Use target default</option>
-      {target?.projects.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+    <label>Project or workspace<select name="projectId" key={destination} defaultValue={rule?.managedProjectId ?? rule?.projectId ?? ""}>
+      <ProjectTargetOptions factory={target} empty="Use target default"/>
     </select></label>
     {canWait && <label>Parent workflow<select name="wait" defaultValue={rule?.waitForCompletion ? "wait" : "continue"}>
       <option value="continue">Continue in background</option><option value="wait">Wait for the child to complete</option>

@@ -49,7 +49,7 @@ export default function IntegrationSettings({ onChanged }) {
   return <div className="integration-settings">
     {error && <p className="pc-error" role="alert"><CircleAlert size={16}/>{error}</p>}
     {notice && <p className="pc-notice" role="status"><Check size={16}/>{notice}</p>}
-    {adapters.map(([id, Component]) => data[id] && <Component key={id} data={data[id]} busy={busy}
+    {adapters.map(([id, Component]) => Object.hasOwn(data, id) && <Component key={id} data={data[id]} busy={busy}
       save={(body, method, message) => save(id, body, method, message)}/>)}
   </div>;
 }
