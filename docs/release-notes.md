@@ -4,6 +4,7 @@ What changed in each release, newest first.
 
 | Release | Headline |
 | --- | --- |
+| [0.7.0](#070) | Named projects, repository registration, connection cards, richer approvals, live run directions, and GitHub and Jira delivery |
 | [0.6.0](#060) | Behaviors (jobs in code), persistent workspaces, skill stacks, shared secrets, Claude and ChatGPT accounts, web research, workers that answer workers, no stage time limit by default |
 | [0.5.0](#050) | Read and write access for Composio tools, approvals checked in code, worker automation levels |
 | [0.4.0](#040) | Factory operations views, revision history and restore, blueprint navigation, rewritten guides |
@@ -14,12 +15,21 @@ What changed in each release, newest first.
 > [!TIP]
 > Updating an existing install? Follow [Upgrade an existing checkout](#upgrade-an-existing-checkout).
 
-## Unreleased
+## 0.7.0
+
+### Projects and connections
+
+- **Named projects.** Group run history by project and select it when starting a run, setting a schedule, or configuring an automation. A project can use an empty workspace or a Git checkout. Changing its checkout applies to future runs.
+- **Repository registration.** Add a checkout from **Projects → New project** or the **GitHub** connection card. Enter an ID and the path to an existing checkout on the ProcessRig host. Registrations persist across restarts. [Register repositories](operations.md#register-repositories)
+- **Connection cards.** Open GitHub, Jira Cloud, and Composio settings in their own dialogs.
+
+### Reviews, workers, and delivery
 
 - **Edit what you approve.** At every gate, a review holds the changed deliverables and every other Markdown file the run changed. Markdown opens in a rich text editor, and your edit goes to the real file, also when you return the work for rework. `x-blackarc.reviewFiles` can choose the files.
 - **A note goes through when you approve.** The next workers read an approval note as your message to the run.
 - **Steer a running workflow.** A message box on a queued or running workflow sends a new direction to the current worker and every later one. The stage does not start again.
 - **Workers on Pi.** Pi runs every worker in every factory. Long conversations are summarized instead of failing. ProcessRig still runs every tool under the factory's rules.
+- **Provider prompt caching.** Model connections reuse eligible prompt prefixes through the provider's cache.
 - **A shell for workers.** `bash` runs commands in a locked container that lasts for the stage, and `edit_file` changes several pieces of a file at once. Both must be listed in `tools`.
 - **A Jira filter for each automation.** `x-blackarc.jql` lets several factories share one Jira connection and take different cards.
 - **Bigger code steps.** A behavior can ask for more processors and memory with `instanceShape`, for full test suites.
@@ -33,8 +43,14 @@ What changed in each release, newest first.
 - **The factory writes its pull request text.** `deliverables/PR.md`, or the file in `x-blackarc.pullRequestFile`, becomes the title and description. Without it, ProcessRig describes the run. Every pull request has a run record with your messages and approvals.
 - **Runs start from GitHub.** A run on a mapped project fetches every branch first and starts on the newest base branch.
 - **Optional behavior inputs.** A run with no event leaves out an input that the behavior does not require.
-- **Projects of any size.** Checks and behaviors no longer stop at 32 MiB. The copy lives on disk instead of memory, and copying does not use up the check's time limit. Update a standalone runner together with the control plane.
+- **Larger workspaces.** Checks and behaviors can copy workspaces larger than 32 MiB. Copies use disk storage and have a separate time budget from command execution.
 - **Reviewers in a parallel scope see the diff.** `read_diff` now shows the changes of the whole run there. It used to return "No changes."
+
+### Upgrade notes
+
+- Back up the existing data directory and follow [Upgrade an existing checkout](#upgrade-an-existing-checkout). The control plane creates the repository registry in its existing SQLite database.
+- Existing repository IDs in `BSF_PROJECTS` continue to work. Console registration can use other IDs.
+- Update any standalone verification runner alongside the control plane.
 
 ## 0.6.0
 

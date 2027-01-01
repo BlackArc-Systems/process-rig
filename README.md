@@ -9,7 +9,7 @@ Send a request to a team of workers, review the plan, and follow the evidence fr
 [![Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-0055bc?style=flat-square&labelColor=002550)](LICENSE)
 [![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-0055bc?style=flat-square&labelColor=002550)](https://nodejs.org)
 [![Open Factory Spec 0.2](https://img.shields.io/badge/Open%20Factory%20Spec-0.2-0055bc?style=flat-square&labelColor=002550)](docs/open-factory-spec.md)
-[![Public preview](https://img.shields.io/badge/release-public%20preview-0055bc?style=flat-square&labelColor=002550)](docs/release-notes.md)
+[![Public preview v0.7.0](https://img.shields.io/badge/public%20preview-v0.7.0-0055bc?style=flat-square&labelColor=002550)](https://github.com/BlackArc-Systems/process-rig/releases/tag/v0.7.0)
 
 [Quick start](#quick-start) · [Watch it work](#how-it-works) · [Workspace tour](#a-quick-tour) · [Build a factory](#factories-as-code) · [Documentation](#documentation)
 
@@ -22,7 +22,7 @@ Send a request to a team of workers, review the plan, and follow the evidence fr
 Install **Node.js 22.13 or newer**, npm, and Git.
 
 ```sh
-git clone https://github.com/BlackArc-Systems/process-rig.git
+git clone --branch v0.7.0 https://github.com/BlackArc-Systems/process-rig.git
 cd process-rig
 npm ci
 npm run build
@@ -36,6 +36,15 @@ Open [ProcessRig at 127.0.0.1:7310](http://127.0.0.1:7310). With no model connec
 3. Watch Rivet implement and check the work, then open the **Trace** and Folio's handoff. Demo mode illustrates the flow. With a model and a repository configured, a run can produce files, verification evidence, and a Git patch.
 
 [Configure a model](docs/operations.md#configure-model-backed-work) · [Register a repository](docs/operations.md#register-repositories) · [Configure a verification runner](docs/operations.md#verification-runner)
+
+## What’s new in 0.7.0
+
+- Create named projects for runs, schedules, and automations. Add a Git checkout from the project form or the GitHub settings card. Quoting and service projects can start with an empty workspace.
+- Manage GitHub, Jira, and Composio from connection cards that open their settings in a dialog.
+- Edit changed Markdown at review gates, send directions to a running worker, or rerun completed work with its messages and approval notes.
+- Start mapped runs from the latest GitHub base branch, publish draft pull requests with the run record, and optionally update the originating Jira ticket.
+
+[Full release notes and upgrade steps](docs/release-notes.md#070)
 
 ## How it works
 
@@ -119,7 +128,7 @@ The animations are scripted product-site examples. The workspace screenshots bel
 | **Branches, gates, and hooks** | Run independent steps in parallel workspaces, join the results, route on typed outputs, or start a related workflow when a stage finishes. An approval can pause work for a human. |
 | **Deterministic behaviors** | Run a lookup, calculation, or check in a locked runner with typed input and output. Its result can determine the next stage without a model call. |
 | **Durable recovery and workspaces** | Keep waiting requests and run history across restarts. Retry a failed stage from its checkpoint. Persistent workspaces can carry pinned state across runs with controlled write-back. |
-| **Review and delivery** | Inspect artifact revisions, approval notes, tool activity, and verification results. Package the approved output as downloadable files, a Git patch, or a draft PR for an enabled project. |
+| **Review and delivery** | Edit changed Markdown at gates and inspect revisions, approval notes, tool activity, and verification results. Download files or a Git patch, or publish a draft PR with the run record. |
 
 The checked-out workspace uses the **BlackArc theme** by default. Pick a theme under **Settings → Appearance** and use the top-bar control to switch light and dark mode. See [release notes](docs/release-notes.md) for the distinction between the current checkout and prior releases.
 
@@ -141,6 +150,7 @@ Create a factory under **Factory → Blueprint & files → New factory**, or imp
 | **Factory** | The long-lived definition of the team, its workflows, models, tools, and policies. |
 | **Blueprint** | The executable graph for one kind of work, including stages, transitions, branches, and gates. |
 | **Worker** | A specialist with role instructions, a model assignment, skills, and an allowed set of tools. |
+| **Project** | A named group of runs that can start from an empty workspace or a registered Git checkout. |
 | **Thread** | One run or standalone worker conversation, with a pinned factory definition and a history of events. |
 | **Artifact** | A piece of work you can inspect, approve, or download. Examples include an OpenSpec draft, a report, and a patch. |
 | **Behavior** | A deterministic step with a typed input and output. Its stored result can route or score a run. |
@@ -199,7 +209,7 @@ ProcessRig is designed for a trusted operator group per instance. It binds to lo
 
 ## Run and deploy
 
-Use [`.env.example`](.env.example) to configure the host and port, bind repositories, and choose a local data directory. Back up that data directory with the configuration you need to restore it. Set up the model accounts, tools, and GitHub destinations you intend to use. For always-on hosting, see the [systemd deployment guide](docs/systemd.md).
+Use [`.env.example`](.env.example) to configure the host, port, and local data directory. Register checkouts in **Projects → New project** or from the **GitHub** card under **Settings → Connections**. Back up the data directory and deployment configuration. Set up the model accounts, tools, and GitHub destinations you intend to use. For always-on hosting, see the [systemd deployment guide](docs/systemd.md).
 
 ```sh
 npm run validate      # Validate bundled factory definitions

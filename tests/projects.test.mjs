@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -67,4 +68,59 @@ test('named projects persist, bind to registered repositories, and work in runs 
   const automation = await call('/factories/reporting/automations/report/run', {}, 'POST', 200)
   assert.deepEqual(automation.threads[0].project, updated)
   assert.equal(automation.threads[0].projectId, 'sample')
+})
+
+test('operators can register a local checkout for projects and GitHub destinations', async (t) => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'processrig-repositories-'))
+  let app
+  t.after(async () => {
+    await app?.close()
+    await rm(dataDir, { recursive: true, force: true })
+  })
+  const checkout = join(dataDir, 'local checkout')
+  const nested = join(checkout, 'nested')
+  await mkdir(nested, { recursive: true })
+  const git = (...args) => execFileSync('git', args, { cwd: checkout, stdio: 'ignore' })
+  git('init', '--template=')
+  const config = () => readConfig({
+    BSF_DATA_DIR: dataDir, BSF_PORT: '0', BSF_TOKEN: 'fixture_repository_operator_token',
+    BSF_PROJECTS: JSON.stringify({ existing: join(dataDir, 'existing') }),
+  })
+  app = await startServer(config())
+  const call = (path, { body, method = body ? 'POST' : 'GET', authenticated = true } = {}) =>
+    fetch('http://127.0.0.1:' + app.server.address().port + '/api/v1' + path, {
+      method,
+      headers: {
+        ...(authenticated && { Authorization: 'Bearer ' + config().token }),
+        ...(body && { 'Content-Type': 'application/json' }),
+      },
+      body: body && JSON.stringify(body),
+    })
+  const register = (id, path = checkout) => call('/repositories', { body: { id, path } })
+  const target = { id: 'my-repo', name: 'local checkout' }
+  assert.equal((await call('/repositories', { body: { id: target.id, path: checkout }, authenticated: false })).status, 401)
+  assert.equal((await register(target.id)).status, 400)
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--allow-empty', '-m', 'Initial commit')
+  assert.equal((await register(target.id, dataDir)).status, 400)
+  assert.equal((await register(target.id, nested)).status, 400)
+  assert.equal((await register(target.id, 'https://github.com/example/app')).status, 400)
+  assert.equal((await register('existing')).status, 409)
+  const registrations = await Promise.all([register(target.id), register(target.id)])
+  assert.deepEqual(registrations.map(({ status }) => status).sort(), [201, 409])
+  assert.deepEqual(await registrations.find(({ status }) => status === 201).json(), target)
+  assert.ok((await (await call('/factory')).json()).projects.some(({ id }) => id === target.id))
+  const project = await call('/projects', { body: { name: 'App development', repositoryId: target.id } })
+  assert.equal(project.status, 201)
+  const settings = await call('/integration-settings/github', { method: 'PUT', body: {
+    destinations: { [target.id]: { repo: 'example/app', base: 'main' } },
+  } })
+  assert.equal(settings.status, 200)
+  assert.deepEqual((await settings.json()).github.destinations, [{ projectId: target.id, repo: 'example/app', base: 'main' }])
+
+  await app.close()
+  app = undefined
+  app = await startServer(config())
+  assert.deepEqual((await (await call('/projects')).json()).repositories.find(({ id }) => id === target.id), target)
+  assert.deepEqual((await (await call('/integration-settings')).json()).github.destinations,
+    [{ projectId: target.id, repo: 'example/app', base: 'main' }])
 })

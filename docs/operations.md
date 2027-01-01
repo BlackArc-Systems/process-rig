@@ -225,15 +225,15 @@ Keep authorization and token renewal with the client that owns the registration.
 > [!IMPORTANT]
 > Verify the granted plan permissions before relying on the connection. [OpenAI plan scope and eligibility](https://developers.openai.com/siwc/token-sharing-open-source)
 
-## Create projects and register repositories
+## Register repositories
 
-Open **Projects → New project**, name the project, and select **Empty workspace** or a registered Git repository. Pick the project when starting a run, configuring a schedule, or setting up an automation. The project groups run history and supplies the starting files. Each run gets its own folder. Docker runs when the workflow uses an approved runner. For state shared across runs, see [Persistent workspaces](workspaces.md).
+Open **Projects → New project** and name the project. For work such as quoting or service, you can leave **Starting workspace** set to **Empty workspace**. To use Git, select a registered repository or choose **Add repository**. Enter a unique repository ID and the absolute path to a readable Git checkout on the ProcessRig host. The checkout must have at least one commit. Saving the registration selects it for the project.
 
-Change a project's repository from its **Edit** button. Existing runs keep the repository they started with. Future runs use the new assignment.
+Pick the project when starting a run, configuring a schedule, or setting up an automation. Each run gets its own folder and starts with committed repository content. Change the repository for future runs from the project's **Edit** button. For state shared across runs, see [Persistent workspaces](workspaces.md).
 
-Use a Git checkout with the intended base commit checked out. The service clones committed repository content for each thread. Choose a fresh workspace to start from an empty Git repository.
+You can also register a checkout from **Settings → Connections → GitHub**. Registrations made in the console persist in the data directory and are immediately available to factories that allow the repository.
 
-Map project IDs to local checkout paths with `BSF_PROJECTS`:
+Host-managed registrations can use `BSF_PROJECTS`. A host registration takes precedence if it shares an ID with a console registration.
 
 ```dotenv
 BSF_PROJECTS='{"sample":"/srv/git/sample"}'
@@ -243,7 +243,7 @@ BSF_PROJECTS='{"sample":"/srv/git/sample"}'
 
 Add a trusted server module under `apps/server/src/connection-adapters/<id>.mjs` and a React component under `apps/web/src/connection-adapters/<id>.jsx`. ProcessRig finds server modules at startup and includes frontend components at build time. The filenames must share a lowercase ID.
 
-The server module's default export takes the runtime configuration and returns `activate(saved)`, `list(saved)`, `put(next, body)`, and `remove(next)`. Use adapter-specific keys in the shared credential vault. Apply connection state to the runtime via `activate` and return only public status and settings from `list`. The component receives `data`, `busy`, and `save(body, method, message)`. See the [Composio server module](../apps/server/src/connection-adapters/composio.mjs) and [settings component](../apps/web/src/connection-adapters/composio.jsx).
+The server module's default export takes the runtime configuration and returns `activate(saved)`, `list(saved)`, `put(next, body)`, and `remove(next)`. Use adapter-specific keys in the shared credential vault. Apply connection state to the runtime via `activate` and return only public status and settings from `list`. The React component renders the modal content and receives `data`, `busy`, and `save(body, method, message)`. Export `connection` with a `name`, `Icon`, and optional `description` to label the card and modal. See the [Composio server module](../apps/server/src/connection-adapters/composio.mjs) and [settings component](../apps/web/src/connection-adapters/composio.jsx).
 
 ## Environment variables
 
@@ -933,9 +933,9 @@ Set `itemsPath` when the tool returns an object containing its event array.
 
 ### Set up GitHub
 
-1. Register your local Git checkouts in `BSF_PROJECTS`.
-2. Open **Settings → Connections → GitHub**, select **Add key** or **Replace key**, and save the GitHub access token.
-3. Select **Edit destinations**, enter each selected project's `owner/repository` and base branch, and choose **Save destinations**. The base defaults to `main`.
+1. Open **Settings → Connections → GitHub**, select **Add key** or **Replace key**, and save the GitHub access token.
+2. Select **Add repository** to register a local checkout and open its destination editor. For an existing checkout, use **Edit destinations**.
+3. Enter the GitHub `owner/repository` and base branch, then choose **Save destinations**. The base defaults to `main`.
 
 Stored settings take effect immediately. **Remove key** restores the `BSF_GITHUB_TOKEN` fallback when configured. Saving destinations replaces the `BSF_GITHUB` map. **Use environment** restores that map independently of the token.
 

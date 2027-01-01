@@ -4,7 +4,7 @@ import { openProviderCredentials, ProviderCredentialError } from './services/pro
 import { openModelAccounts } from './services/model-accounts.mjs'
 import { openSecrets } from './services/secrets.mjs'
 import { createSecrets } from '../../../packages/secrets/src/index.mjs'
-import { projectTargets, registeredRepositories, saveProject } from './services/projects.mjs'
+import { projectTargets, registeredRepositories, registerRepository, saveProject } from './services/projects.mjs'
 import { openIntegrationSettings } from './services/integration-settings.mjs'
 import { createAutomationScheduler } from './services/automations.mjs'
 import { createTicketUpdates } from './services/ticket-updates.mjs'
@@ -200,6 +200,7 @@ export async function startServer(config = readConfig()) {
   let secrets
   let accounts
   try {
+    config.projects = { ...Object.fromEntries(store.repositories().map(({ id, path }) => [id, path])), ...config.projects }
     secrets = await openSecrets(config.dataDir, config.secrets ??= createSecrets())
     factories = await openFactories(config.dataDir, config.factoryDir, join(root, 'factories/minimal'), config.sharedSources, config.codingTemplateDir)
     accounts = await openModelAccounts({ dataDir: config.dataDir, claudePath: config.claudePath, onChanged: () => credentials.refresh() })
@@ -384,6 +385,11 @@ export async function startServer(config = readConfig()) {
       if (method === 'GET') return json(response, 200, { projects: store.projects(),
         repositories: registeredRepositories(config.projects) })
       if (method === 'POST') return json(response, 201, saveProject(store, config.projects, await readBody(request)))
+    }
+    if (pathname === apiPrefix + '/repositories' && method === 'POST') {
+      const repository = await registerRepository(store, config.projects, await readBody(request))
+      broadcast({ type: 'repository.registered' })
+      return json(response, 201, repository)
     }
     const projectPath = /^\/api\/v1\/projects\/(prj_[a-f0-9-]{36})$/.exec(pathname)
     if (projectPath && method === 'PUT') {
