@@ -21,6 +21,7 @@ What changed in each release, newest first.
 
 - **Mac download.** The universal DMG is attached to the GitHub release. It is not signed with an Apple Developer ID, so the first launch needs one approval in System Settings. [Install ProcessRig on a Mac](macos.md)
 - **New version notices.** The Mac app checks for updates at launch and every four hours. A notice at the bottom left opens the download page. A build signed with a Developer ID downloads the update and installs it when you quit.
+- **Version number.** The bottom left of the window shows the ProcessRig version next to the Open Factory Spec version.
 - **Bundle signature.** The app bundle now has a complete ad hoc signature. Earlier local builds failed macOS signature verification.
 
 ## 0.7.1
