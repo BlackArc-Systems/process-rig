@@ -10,6 +10,7 @@ Send a request to a team of workers, review the plan, and follow the evidence fr
 [![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-0055bc?style=flat-square&labelColor=002550)](https://nodejs.org)
 [![Open Factory Spec 0.2](https://img.shields.io/badge/Open%20Factory%20Spec-0.2-0055bc?style=flat-square&labelColor=002550)](docs/open-factory-spec.md)
 [![Public preview v0.7.0](https://img.shields.io/badge/public%20preview-v0.7.0-0055bc?style=flat-square&labelColor=002550)](https://github.com/BlackArc-Systems/process-rig/releases/tag/v0.7.0)
+[![macOS installer](https://img.shields.io/badge/macOS-installer-0055bc?style=flat-square&labelColor=002550&logo=apple&logoColor=white)](#download-for-mac)
 
 [Quick start](#quick-start) · [Watch it work](#how-it-works) · [Workspace tour](#a-quick-tour) · [Build a factory](#factories-as-code) · [Documentation](#documentation)
 
@@ -21,7 +22,9 @@ Send a request to a team of workers, review the plan, and follow the evidence fr
 
 ### Download for Mac
 
-Download the universal `.dmg` from [GitHub Releases](https://github.com/BlackArc-Systems/process-rig/releases/latest), open it, and drag ProcessRig into Applications. The app runs on macOS 13 or later on Apple silicon and Intel Macs. Node.js comes bundled. ProcessRig checks for updates in the background and installs them when you quit.
+Look for the universal `.dmg` under **Assets** on the [latest GitHub release](https://github.com/BlackArc-Systems/process-rig/releases/latest). If the release lists only source archives, use [Run from source](#run-from-source) while the signed installer is pending.
+
+Open the DMG, drag ProcessRig into Applications, then open it from Applications. The app supports macOS 13 or later on Apple silicon and Intel Macs. Node.js comes bundled. ProcessRig checks for updates in the background and installs them when you quit.
 
 [Mac installation and release setup](docs/macos.md)
 

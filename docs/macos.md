@@ -1,6 +1,8 @@
 # ProcessRig for macOS
 
-Download the universal DMG from [GitHub Releases](https://github.com/BlackArc-Systems/process-rig/releases/latest) and drag ProcessRig into Applications. The same installer runs on Apple silicon and Intel Macs with macOS 13 or later. The app bundles its local server and Node runtime. Workflows that use Git, Docker, Claude Code, or other external tools still use those tools on your Mac.
+Look for the universal DMG under **Assets** on the [latest GitHub release](https://github.com/BlackArc-Systems/process-rig/releases/latest). If the release lists only source archives, use [Run from source](../README.md#run-from-source) while the signed installer is pending.
+
+Open the DMG, drag ProcessRig into Applications, then open it from Applications. The same installer runs on Apple silicon and Intel Macs with macOS 13 or later. The app bundles its local server and Node runtime. Workflows that use Git, Docker, Claude Code, or other external tools still use those tools on your Mac.
 
 ProcessRig checks for updates at launch and every four hours while running. You can also use **ProcessRig → Check for Updates…**. The app downloads updates in the background and applies them when you quit. Runs and settings live outside the app bundle in `~/Library/Application Support/ProcessRig/data`. Optional environment settings can go in `~/Library/Application Support/ProcessRig/.env`. Schedule and webhook processing run while the app is open. For a server that stays available independently of the desktop app, see [Operations](operations.md).
 
