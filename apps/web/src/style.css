@@ -116,6 +116,13 @@ kbd { font-size: 10px; line-height: 1.2; padding: 3px 5px; border: 1px solid var
 .rail-footer strong,.rail-footer small { display: block; }
 .rail-footer strong { font-size: 12px; font-weight: 600; }
 .rail-footer small { color: var(--rail-muted); font: 10px/1.3 var(--mono); }
+.rail-update { display: flex; align-items: center; gap: 10px; margin-top: auto; margin-bottom: 12px; padding: 9px 11px; text-align: left; color: var(--rail-text); background: var(--rail-hover); border: 1px solid var(--rail-line); border-radius: 8px; }
+.rail-update:hover { border-color: var(--on-dark-accent); }
+.rail-update svg { flex: none; color: var(--on-dark-accent); }
+.rail-update strong,.rail-update small { display: block; }
+.rail-update strong { font-size: 12px; font-weight: 600; }
+.rail-update small { color: var(--rail-muted); font: 10px/1.3 var(--mono); }
+.rail-update + .rail-footer { margin-top: 0; }
 .instance-icon { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--rail-line); color: var(--on-dark-accent); border-radius: 7px; }
 
 .workspace { min-width: 0; }

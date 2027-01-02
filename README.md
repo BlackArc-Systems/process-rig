@@ -22,9 +22,13 @@ Send a request to a team of workers, review the plan, and follow the evidence fr
 
 ### Download for Mac
 
-Look for the universal `.dmg` under **Assets** on the [latest GitHub release](https://github.com/BlackArc-Systems/process-rig/releases/latest). If the release lists only source archives, use [Run from source](#run-from-source) while the signed installer is pending.
+Download [ProcessRig-0.7.2-universal.dmg](https://github.com/BlackArc-Systems/process-rig/releases/download/v0.7.2/ProcessRig-0.7.2-universal.dmg), or pick a version from the [latest GitHub release](https://github.com/BlackArc-Systems/process-rig/releases/latest).
 
-Open the DMG, drag ProcessRig into Applications, then open it from Applications. The app supports macOS 13 or later on Apple silicon and Intel Macs. Node.js comes bundled. ProcessRig checks for updates in the background and installs them when you quit.
+Open the DMG and drag ProcessRig into Applications. The app supports macOS 13 or later on Apple silicon and Intel Macs. Node.js comes bundled.
+
+This release is not signed with an Apple Developer ID, so macOS blocks the first launch. Open ProcessRig once, then go to **System Settings → Privacy & Security** and select **Open Anyway**.
+
+ProcessRig checks for a new version at launch and every four hours. When it finds one, a notice appears at the bottom left. Select it to download the new version, then replace the app in Applications.
 
 [Mac installation and release setup](docs/macos.md)
 
@@ -82,13 +86,17 @@ Open [ProcessRig at 127.0.0.1:7310](http://127.0.0.1:7310). With no model connec
 
 [Configure a model](docs/operations.md#configure-model-backed-work) · [Register a repository](docs/operations.md#register-repositories) · [Configure a verification runner](docs/operations.md#verification-runner)
 
-## What’s new in 0.7.1
+## What’s new in 0.7.2
+
+- Download ProcessRig as a universal Mac app with Node.js and the local MCP launcher included.
+- The Mac app shows a notice at the bottom left when a new version is available. Select it to open the download page.
+
+[Full release notes and upgrade steps](docs/release-notes.md#072)
+
+### Also in 0.7
 
 - Build, validate, and run factories from Claude Code through the local ProcessRig MCP server or directly from a terminal.
 - Use the agent authoring map for Open Factory Spec conventions and advanced patterns.
-- The universal Mac app bundles ProcessRig, Node.js, and the local MCP launcher. The public DMG is pending Apple signing and notarization.
-
-[Full release notes and upgrade steps](docs/release-notes.md#071)
 
 ## How it works
 

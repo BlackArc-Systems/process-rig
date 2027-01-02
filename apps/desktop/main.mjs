@@ -1,9 +1,12 @@
-import { app, BrowserWindow, dialog, Menu, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron'
 import updater from 'electron-updater'
+import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { delimiter, join } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
+import { promisify } from 'node:util'
 import { connectionFileName } from '../mcp/src/routes.mjs'
+import { createUpdates, isDeveloperIdSigned, releasePage } from './updates.mjs'
 
 app.setName('ProcessRig')
 
@@ -13,6 +16,7 @@ let window
 let origin
 let stopping
 let mcpConnectionFile
+let updateNotice = null
 
 async function publishMcpConnection(directory, token) {
   const target = join(directory, connectionFileName)
@@ -40,6 +44,7 @@ async function showWindow() {
     title: 'ProcessRig',
     webPreferences: {
       partition: 'persist:processrig', sandbox: true, contextIsolation: true, nodeIntegration: false,
+      preload: join(import.meta.dirname, 'preload.cjs'),
     },
   })
   window.on('closed', () => { window = null })
@@ -110,34 +115,32 @@ async function startDesktop() {
   })
 }
 
-function configureUpdates() {
-  const { autoUpdater } = updater
-  let downloaded = false
-  const check = (interactive = false) => {
-    if (downloaded && interactive) {
-      void dialog.showMessageBox({
-        type: 'info', message: 'The update is ready.',
-        detail: 'Quit and reopen ProcessRig to use the new version.',
-      })
-      return
-    }
-    void autoUpdater.checkForUpdates().then((result) => {
-      if (interactive && result && !result.isUpdateAvailable) {
-        void dialog.showMessageBox({ type: 'info', message: 'ProcessRig is up to date.' })
-      }
-    }).catch((error) => {
-      if (interactive) void dialog.showMessageBox({
-        type: 'warning', message: 'ProcessRig could not check for updates.', detail: error.message,
-      })
-    })
-  }
+async function signedForUpdates() {
+  const bundle = resolve(process.execPath, '../../..')
+  // codesign writes its details to stderr, and fails on a bundle with no signature.
+  const { stderr } = await promisify(execFile)('/usr/bin/codesign', ['-dv', '--verbose=4', bundle]).catch((error) => error)
+  return isDeveloperIdSigned(String(stderr ?? ''))
+}
 
+ipcMain.handle('update-notice', () => updateNotice)
+ipcMain.on('apply-update', () => {
+  if (!updateNotice) return
+  if (updateNotice.ready) app.quit()
+  else openExternal(releasePage(updateNotice.version))
+})
+
+async function configureUpdates() {
+  let check = () => {}
   if (app.isPackaged) {
-    autoUpdater.autoDownload = true
-    autoUpdater.autoInstallOnAppQuit = true
-    autoUpdater.on('update-downloaded', () => { downloaded = true })
-    autoUpdater.on('error', (error) => console.error('ProcessRig update:', error.message))
-    setTimeout(check, 15_000).unref()
+    check = createUpdates({
+      autoUpdater: updater.autoUpdater, selfUpdating: await signedForUpdates(),
+      showMessage: (options) => dialog.showMessageBox(options),
+      onNotice(notice) {
+        updateNotice = notice
+        window?.webContents.send('update-notice', notice)
+      },
+    })
+    void check()
     setInterval(check, 4 * 60 * 60 * 1000).unref()
   }
 
@@ -165,7 +168,8 @@ if (!app.requestSingleInstanceLock()) {
   const activate = () => startup.then(showWindow).catch(startupFailed)
   app.on('second-instance', activate)
   app.on('activate', activate)
-  activate().then(() => { if (origin) configureUpdates() })
+  activate().then(() => { if (origin) return configureUpdates() })
+    .catch((error) => console.error('ProcessRig update:', error.message))
 
   app.on('before-quit', (event) => {
     if (stopping === 'done') return

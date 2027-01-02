@@ -5,6 +5,7 @@ import { questionsIn, typedMarkdown } from "./typed-output.js";
 import { reworkOf } from "./rework.js";
 import { notesByOutput } from "./stage-notes.js";
 import remarkGfm from "remark-gfm";
+import UpdateNotice from "./UpdateNotice.jsx";
 import {
   Activity, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, BarChart3, Box, Check,
   ChevronDown, ChevronRight, CircleAlert, CircleCheck, Code2, Columns2, Compass, Copy, Diamond,
@@ -1031,6 +1032,7 @@ function App() {
           <span className={"rail-thread-dot " + item.status}/><span>{item.title}</span>
         </a>)}
       </div>}
+      <UpdateNotice/>
       <div className="rail-footer"><span className="instance-icon"><Terminal size={17}/></span><span><strong>Self-hosted</strong><small>OFS {factory?.version || "workspace"}</small></span></div>
     </aside>
     <div className="workspace">

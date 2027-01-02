@@ -4,6 +4,7 @@ What changed in each release, newest first.
 
 | Release | Headline |
 | --- | --- |
+| [0.7.2](#072) | First downloadable Mac app, and notices when a new version is available |
 | [0.7.1](#071) | Local MCP and terminal commands for factory authoring and runs, an agent guide, and a universal Mac app |
 | [0.7.0](#070) | Named projects, repository registration, connection cards, richer approvals, live run directions, and GitHub and Jira delivery |
 | [0.6.0](#060) | Behaviors (jobs in code), persistent workspaces, skill stacks, shared secrets, Claude and ChatGPT accounts, web research, workers that answer workers, no stage time limit by default |
@@ -15,6 +16,12 @@ What changed in each release, newest first.
 
 > [!TIP]
 > Updating an existing install? Follow [Upgrade an existing checkout](#upgrade-an-existing-checkout).
+
+## 0.7.2
+
+- **Mac download.** The universal DMG is attached to the GitHub release. It is not signed with an Apple Developer ID, so the first launch needs one approval in System Settings. [Install ProcessRig on a Mac](macos.md)
+- **New version notices.** The Mac app checks for updates at launch and every four hours. A notice at the bottom left opens the download page. A build signed with a Developer ID downloads the update and installs it when you quit.
+- **Bundle signature.** The app bundle now has a complete ad hoc signature. Earlier local builds failed macOS signature verification.
 
 ## 0.7.1
 

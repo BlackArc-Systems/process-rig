@@ -7,6 +7,8 @@ asar: true
 npmRebuild: false
 files:
   - apps/desktop/main.mjs
+  - apps/desktop/preload.cjs
+  - apps/desktop/updates.mjs
   - apps/cli/src/**/*
   - apps/mcp/src/**/*
   - apps/attachment-formats.mjs
