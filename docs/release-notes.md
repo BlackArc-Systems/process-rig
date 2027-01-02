@@ -4,6 +4,7 @@ What changed in each release, newest first.
 
 | Release | Headline |
 | --- | --- |
+| [0.7.1](#071) | Local MCP and terminal commands for factory authoring and runs, an agent guide, and a universal Mac app |
 | [0.7.0](#070) | Named projects, repository registration, connection cards, richer approvals, live run directions, and GitHub and Jira delivery |
 | [0.6.0](#060) | Behaviors (jobs in code), persistent workspaces, skill stacks, shared secrets, Claude and ChatGPT accounts, web research, workers that answer workers, no stage time limit by default |
 | [0.5.0](#050) | Read and write access for Composio tools, approvals checked in code, worker automation levels |
@@ -14,6 +15,13 @@ What changed in each release, newest first.
 
 > [!TIP]
 > Updating an existing install? Follow [Upgrade an existing checkout](#upgrade-an-existing-checkout).
+
+## 0.7.1
+
+- **Local MCP.** Use Claude Code to validate and import factories, save revision-aware source edits, start runs, inspect the trace and review files, and answer worker questions. The operator handles approval gates in ProcessRig.
+- **Terminal commands.** Use `factory validate`, `factory import`, `factory update`, and `factory run` from a source checkout or the bundled Mac launcher. [Setup and examples](mcp.md)
+- **Agent guide.** Start with the [factory authoring map](../AGENTS.md) for the Open Factory Spec, ProcessRig extensions, and advanced patterns.
+- **Mac desktop app.** The universal bundle includes the local server, UI, and MCP launcher. The public DMG and automatic updates depend on [Apple signing and notarization](macos.md#publish-a-release).
 
 ## 0.7.0
 

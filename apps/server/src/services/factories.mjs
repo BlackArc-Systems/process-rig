@@ -241,11 +241,8 @@ export async function openFactories(dataDir, configuredDirectory, starterDirecto
     return { revision, files: await readSources(saved), pins: (await readPins(saved)) ?? {} }
   }
 
-  async function persist(id, files) {
-    const path = join(directory, id)
-    const revisions = join(path, 'revisions')
-    await mkdir(revisions, { recursive: true, mode: 0o700 })
-    const pending = await mkdtemp(join(path, '.source-'))
+  async function withCandidate(parent, files, use) {
+    const pending = await mkdtemp(join(parent, '.source-'))
     const candidate = join(pending, 'candidate')
     try {
       for (const [name, text] of Object.entries(files)) {
@@ -256,6 +253,26 @@ export async function openFactories(dataDir, configuredDirectory, starterDirecto
       let definition
       try { definition = await loadFactory(candidate, { sharedSources }) }
       catch (error) { throw new HttpError(422, error.message.replaceAll(candidate + '/', '')) }
+      return await use({ candidate, pending, definition })
+    } finally {
+      await rm(pending, { recursive: true, force: true })
+    }
+  }
+
+  async function validate(files) {
+    checkFiles(files)
+    return withCandidate(directory, files, ({ definition }) => ({
+      valid: true, name: definition.name, version: definition.version,
+      blueprints: definition.blueprints.filter(({ internal }) => !internal).map(({ id, name }) => ({ id, name })),
+      imports: definition.imports,
+    }))
+  }
+
+  async function persist(id, files) {
+    const path = join(directory, id)
+    const revisions = join(path, 'revisions')
+    await mkdir(revisions, { recursive: true, mode: 0o700 })
+    return withCandidate(path, files, async ({ candidate, pending, definition }) => {
       const pins = Object.fromEntries(definition.imports.map(({ alias, commit }) => [alias, commit]).sort(([a], [b]) => a.localeCompare(b)))
       const revision = revisionFor(files, pins)
       if (Object.keys(pins).length) {
@@ -270,9 +287,7 @@ export async function openFactories(dataDir, configuredDirectory, starterDirecto
       await rename(head, join(path, 'HEAD'))
       entries.set(id, { definition, directory: saved, revision, editable: true })
       return { files, revision, editable: true }
-    } finally {
-      await rm(pending, { recursive: true, force: true })
-    }
+    })
   }
 
   async function create({ id, name, template, files }) {
@@ -408,7 +423,7 @@ export async function openFactories(dataDir, configuredDirectory, starterDirecto
     return { revision: (await update(id, { files, revision })).revision }
   }
 
-  return { get, source, history, historicalSource, restore, create, update, assignModel, saveAutomation, updateAutomation, saveMcp,
+  return { get, source, history, historicalSource, restore, create, update, validate, assignModel, saveAutomation, updateAutomation, saveMcp,
     // Loaded factories only: the scheduler, evaluations and hook targets need a definition.
     list: () => [...entries].filter(([, { unavailable }]) => !unavailable)
       .map(([id, { definition, editable }]) => ({ id, name: definition.name, editable })),

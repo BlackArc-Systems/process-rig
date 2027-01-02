@@ -25,6 +25,7 @@ import { ArtifactReviewError } from './services/artifact-review.mjs'
 import { authenticateWebhook, matchWebhook, networkAllows, runnerUnavailable, supportsWebhook, webhookContext } from '../../../packages/factory-policy/src/index.mjs'
 import { EvaluationError, openEvaluation } from '../../../packages/evaluation/src/index.mjs'
 import { isFactorySourcePath } from '../../../packages/ofs-loader/src/source-paths.mjs'
+import { permitsMcpRequest } from '../../mcp/src/routes.mjs'
 
 const apiPrefix = '/api/v1'
 const cookieName = 'bsf_session'
@@ -281,6 +282,7 @@ export async function startServer(config = readConfig()) {
   })
   const tickets = createTicketUpdates({ config, factories, threads, store })
   const tokenHash = config.token && hash(config.token)
+  const mcpTokenHash = config.mcpToken && hash(config.mcpToken)
   const sessions = new Map()
   const streams = new Map()
 
@@ -368,7 +370,12 @@ export async function startServer(config = readConfig()) {
     const sessionId = cookieSession(request)
     const bearer = /^Bearer (.+)$/i.exec(request.headers.authorization ?? '')?.[1]
     const bearerAuthorized = validToken(bearer)
-    if (tokenHash && !bearerAuthorized && !validSession(sessionId)) throw new HttpError(401, 'Sign in with your operator token')
+    const mcpAuthorized = Boolean(mcpTokenHash && bearer && timingSafeEqual(hash(bearer), mcpTokenHash))
+    if (mcpAuthorized && (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress) ||
+        !permitsMcpRequest(method, pathname, url.searchParams))) throw new HttpError(403, 'Outside the local MCP scope')
+    if (tokenHash && !bearerAuthorized && !mcpAuthorized && !validSession(sessionId)) {
+      throw new HttpError(401, 'Sign in with your operator token')
+    }
     const factoryId = url.searchParams.get('factory') || 'default'
     if (pathname === apiPrefix + '/factory-audit' && method === 'GET') {
       factories.get(factoryId)
@@ -452,6 +459,10 @@ export async function startServer(config = readConfig()) {
     if (pathname === apiPrefix + '/factory' && method === 'GET') {
       const { definition, editable, revision } = factories.get(factoryId)
       return json(response, 200, { id: factoryId, editable, revision, ...factorySummary(definition, config, factoryId, store.projects()), automations: scheduler.list(factoryId) })
+    }
+    if (pathname === apiPrefix + '/factories/validate' && method === 'POST') {
+      const { files } = await readBody(request, factorySourceBodyLimit)
+      return json(response, 200, await factories.validate(files))
     }
     if (pathname === apiPrefix + '/factories') {
       if (method === 'GET') return json(response, 200, { factories: factories.catalog() })

@@ -22,11 +22,15 @@ export function readConfig(env = process.env) {
   const host = env.BSF_HOST || '127.0.0.1'
   const port = Number(env.BSF_PORT || 7310)
   const token = env.BSF_TOKEN || ''
+  const mcpToken = env.BSF_MCP_TOKEN || ''
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid BSF_PORT')
   if (!['127.0.0.1', '::1', 'localhost'].includes(host) && token.length < 24) {
     throw new Error('Set BSF_TOKEN to at least 24 characters for a non-loopback listener')
   }
   if (token && token.length < 24) throw new Error('BSF_TOKEN must contain at least 24 characters')
+  if (mcpToken && (!token || mcpToken === token || mcpToken.length < 24)) {
+    throw new Error('BSF_MCP_TOKEN requires BSF_TOKEN and must be a different token of at least 24 characters')
+  }
 
   const projects = JSON.parse(env.BSF_PROJECTS || '{}')
   if (!projects || typeof projects !== 'object' || Array.isArray(projects)) {
@@ -66,7 +70,7 @@ export function readConfig(env = process.env) {
     githubDefaults,
     github: githubDefaults.token && githubDefaults.destinations.size ? githubDefaults : null,
     claudePath: env.BSF_CLAUDE_PATH || undefined,
-    host, port, token, projects, concurrency,
+    host, port, token, mcpToken, projects, concurrency,
     workerTimeoutMinutes: readWorkerTimeout(env), modelIdleTimeoutMs: readModelIdleTimeout(env),
     secureCookie: env.BSF_SECURE_COOKIE === 'true',
     dataDir, workspaces: readWorkspaces(env, projects, dataDir),

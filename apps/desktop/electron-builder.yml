@@ -7,6 +7,8 @@ asar: true
 npmRebuild: false
 files:
   - apps/desktop/main.mjs
+  - apps/cli/src/**/*
+  - apps/mcp/src/**/*
   - apps/attachment-formats.mjs
   - apps/server/src/**/*
   - apps/web/dist/**/*
@@ -15,8 +17,20 @@ files:
   - factories/examples/quoting/**/*
   - factories/examples/service-intake/**/*
   - reference/open-factory-spec/schemas/**/*
+  - reference/open-factory-spec/SPEC.md
+  - AGENTS.md
+  - docs/ofs-compatibility-ledger.md
+  - docs/open-factory-spec.md
+  - docs/behaviors.md
+  - docs/workspaces.md
+  - docs/skill-stacks.md
   - LICENSE
   - "!node_modules/@napi-rs/canvas*/**/*"
+extraResources:
+  - from: apps/desktop/processrig
+    to: processrig
+  - from: reference/open-factory-spec/LICENSE
+    to: open-factory-spec-LICENSE
 mac:
   category: public.app-category.developer-tools
   icon: apps/desktop/icon.png

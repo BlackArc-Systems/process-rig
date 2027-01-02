@@ -7,6 +7,7 @@ import { readSharedRegistrations } from '../../../packages/ofs-loader/src/shared
 import { readBehavior } from '../../../packages/behaviors/src/manifest.mjs'
 import { directoryTree } from '../../../packages/behaviors/src/resolve.mjs'
 import { readBehaviorRunners, runBehavior, testBehavior } from '../../../packages/sandbox/src/behavior.mjs'
+import { factoryCommand, factoryUsage } from './factory.mjs'
 
 const usage = [
   'Usage: npm run validate -- [factory-directory] [--json]',
@@ -15,6 +16,7 @@ const usage = [
   '         behavior run and test take --mount <name>=<folder> (repeat it) for a behavior with mounts',
   '         an imported behavior is at $BSF_DATA_DIR/factories/<factory>/revisions/<revision>/behaviors/<id>',
   '       node apps/cli/src/index.mjs workspace diff <thread-id> <workspace-id> [--data-dir <BSF_DATA_DIR>]',
+  factoryUsage,
 ].join('\n')
 
 // --mount state=/path/to/folder. A run without it gets an empty folder for that mount.
@@ -100,6 +102,11 @@ async function main() {
         'no-sandbox': { type: 'boolean' },
         mount: { type: 'string', multiple: true },
         'data-dir': { type: 'string' },
+        blueprint: { type: 'string' },
+        title: { type: 'string' },
+        prompt: { type: 'string' },
+        project: { type: 'string' },
+        revision: { type: 'string' },
       },
     })
   } catch (error) {
@@ -124,6 +131,10 @@ async function main() {
       console.error(error.message)
       return 1
     }
+  }
+  if (command === 'factory') {
+    try { console.log(JSON.stringify(await factoryCommand(path, extra, values), null, 2)); return 0 }
+    catch (error) { console.error(error.message); return 1 }
   }
   if (command !== 'validate' || extra.length) {
     console.error(usage)

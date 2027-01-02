@@ -9,7 +9,7 @@ Send a request to a team of workers, review the plan, and follow the evidence fr
 [![Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-0055bc?style=flat-square&labelColor=002550)](LICENSE)
 [![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-0055bc?style=flat-square&labelColor=002550)](https://nodejs.org)
 [![Open Factory Spec 0.2](https://img.shields.io/badge/Open%20Factory%20Spec-0.2-0055bc?style=flat-square&labelColor=002550)](docs/open-factory-spec.md)
-[![Public preview v0.7.0](https://img.shields.io/badge/public%20preview-v0.7.0-0055bc?style=flat-square&labelColor=002550)](https://github.com/BlackArc-Systems/process-rig/releases/tag/v0.7.0)
+[![Public previews](https://img.shields.io/badge/public%20previews-releases-0055bc?style=flat-square&labelColor=002550)](https://github.com/BlackArc-Systems/process-rig/releases)
 [![macOS installer](https://img.shields.io/badge/macOS-installer-0055bc?style=flat-square&labelColor=002550&logo=apple&logoColor=white)](#download-for-mac)
 
 [Quick start](#quick-start) · [Watch it work](#how-it-works) · [Workspace tour](#a-quick-tour) · [Build a factory](#factories-as-code) · [Documentation](#documentation)
@@ -27,6 +27,40 @@ Look for the universal `.dmg` under **Assets** on the [latest GitHub release](ht
 Open the DMG, drag ProcessRig into Applications, then open it from Applications. The app supports macOS 13 or later on Apple silicon and Intel Macs. Node.js comes bundled. ProcessRig checks for updates in the background and installs them when you quit.
 
 [Mac installation and release setup](docs/macos.md)
+
+### Use ProcessRig MCP with Claude Code
+
+With the Mac app open, register its local MCP server from Terminal.
+
+```sh
+claude mcp add --scope user --transport stdio process-rig -- \
+  '/Applications/ProcessRig.app/Contents/Resources/processrig' mcp
+```
+
+If you’re running from a source checkout, register the Node entry point from the repository root.
+
+```sh
+claude mcp add --scope user --transport stdio process-rig -- \
+  "$(command -v node)" "$PWD/apps/mcp/src/index.mjs"
+```
+
+With ProcessRig running, start Claude Code and try either prompt:
+
+- **Create a factory.** “Read the ProcessRig factory guide. Create a `release-review` factory with a worker that checks release notes and a human approval gate. Validate the factory, then import it.”
+- **Run a factory.** “Find the `release-review` blueprint and start a run titled ‘Review CSV export release notes’. Ask the reviewer to check the installation and rollback instructions. Report the run ID and show me what’s waiting for approval.”
+
+You can also create and run a factory directly from a terminal. With the source server running, try the public service-intake example from the checkout:
+
+```sh
+node apps/cli/src/index.mjs factory validate ./factories/examples/service-intake
+node apps/cli/src/index.mjs factory import support-intake ./factories/examples/service-intake
+node apps/cli/src/index.mjs factory show support-intake
+node apps/cli/src/index.mjs factory run support-intake --blueprint coding-workflow \
+  --title 'Triage a support request' --prompt 'Draft a reply to a customer requesting an order status update.'
+node apps/cli/src/index.mjs factory runs support-intake
+```
+
+Use `factory status RUN_ID` to inspect the run. Review approvals in the ProcessRig app. [MCP and command-line setup](docs/mcp.md) · [Factory authoring map](AGENTS.md)
 
 ### Run from source
 
@@ -48,14 +82,13 @@ Open [ProcessRig at 127.0.0.1:7310](http://127.0.0.1:7310). With no model connec
 
 [Configure a model](docs/operations.md#configure-model-backed-work) · [Register a repository](docs/operations.md#register-repositories) · [Configure a verification runner](docs/operations.md#verification-runner)
 
-## What’s new in 0.7.0
+## What’s new in 0.7.1
 
-- Create named projects for runs, schedules, and automations. Add a Git checkout from the project form or the GitHub settings card. Quoting and service projects can start with an empty workspace.
-- Manage GitHub, Jira, and Composio from connection cards that open their settings in a dialog.
-- Edit changed Markdown at review gates, send directions to a running worker, or rerun completed work with its messages and approval notes.
-- Start mapped runs from the latest GitHub base branch, publish draft pull requests with the run record, and optionally update the originating Jira ticket.
+- Build, validate, and run factories from Claude Code through the local ProcessRig MCP server or directly from a terminal.
+- Use the agent authoring map for Open Factory Spec conventions and advanced patterns.
+- The universal Mac app bundles ProcessRig, Node.js, and the local MCP launcher. The public DMG is pending Apple signing and notarization.
 
-[Full release notes and upgrade steps](docs/release-notes.md#070)
+[Full release notes and upgrade steps](docs/release-notes.md#071)
 
 ## How it works
 

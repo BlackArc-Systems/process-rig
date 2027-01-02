@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+resources=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+entrypoint=apps/cli/src/index.mjs
+if [ "${1:-}" = "mcp" ]; then
+  entrypoint=apps/mcp/src/index.mjs
+  shift
+fi
+export ELECTRON_RUN_AS_NODE=1
+export PROCESSRIG_DESKTOP_ONLY=1
+exec "$resources/../MacOS/ProcessRig" "$resources/app.asar/$entrypoint" "$@"

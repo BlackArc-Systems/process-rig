@@ -1,8 +1,9 @@
 import { app, BrowserWindow, dialog, Menu, session, shell } from 'electron'
 import updater from 'electron-updater'
 import { randomBytes } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
+import { connectionFileName } from '../mcp/src/routes.mjs'
 
 app.setName('ProcessRig')
 
@@ -11,6 +12,16 @@ let startup
 let window
 let origin
 let stopping
+let mcpConnectionFile
+
+async function publishMcpConnection(directory, token) {
+  const target = join(directory, connectionFileName)
+  const pending = target + '.' + randomBytes(8).toString('hex')
+  await writeFile(pending, JSON.stringify({ url: origin, token }), { mode: 0o600, flag: 'wx' })
+  try { await rename(pending, target) }
+  finally { await rm(pending, { force: true }) }
+  mcpConnectionFile = target
+}
 
 function openExternal(url) {
   if (/^https?:\/\//i.test(url) && new URL(url).origin !== origin) {
@@ -66,10 +77,11 @@ async function startDesktop() {
   }))
   const port = Number.isInteger(savedPort) && savedPort > 1023 && savedPort <= 65535 ? savedPort : 0
   const token = randomBytes(32).toString('base64url')
+  const mcpToken = randomBytes(32).toString('base64url')
   const { readConfig } = await import('../server/src/config.mjs')
   const { startServer } = await import('../server/src/index.mjs')
   const config = readConfig({
-    ...process.env, BSF_HOST: '127.0.0.1', BSF_PORT: String(port), BSF_TOKEN: token,
+    ...process.env, BSF_HOST: '127.0.0.1', BSF_PORT: String(port), BSF_TOKEN: token, BSF_MCP_TOKEN: mcpToken,
     BSF_DATA_DIR: process.env.BSF_DATA_DIR || join(directory, 'data'),
   })
   try { runtime = await startServer(config) }
@@ -81,6 +93,9 @@ async function startDesktop() {
   // Preserve the renderer's storage origin across launches and updates.
   await writeFile(portFile, String(activePort), { mode: 0o600 })
   origin = 'http://127.0.0.1:' + activePort
+  await publishMcpConnection(directory, mcpToken).catch((error) => {
+    console.error('ProcessRig could not publish the local MCP connection:', error.message)
+  })
   const desktopSession = session.fromPartition('persist:processrig')
   const canWriteClipboard = (permission, url) =>
     permission === 'clipboard-sanitized-write' && URL.canParse(url) && new URL(url).origin === origin
@@ -156,7 +171,12 @@ if (!app.requestSingleInstanceLock()) {
     if (stopping === 'done') return
     event.preventDefault()
     if (stopping) return
-    stopping = startup.catch(() => {}).then(() => runtime?.close()).catch((error) => {
+    stopping = startup.catch(() => {}).then(async () => {
+      if (mcpConnectionFile) {
+        await rm(mcpConnectionFile, { force: true }).catch((error) => console.error('ProcessRig MCP cleanup:', error.message))
+      }
+      await runtime?.close()
+    }).catch((error) => {
       console.error('ProcessRig shutdown:', error.message)
     }).finally(() => {
       stopping = 'done'

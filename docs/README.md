@@ -26,6 +26,7 @@ New to ProcessRig? Follow these steps in order.
 | [systemd deployment](systemd.md) | Service accounts, private access, recovery | People who host ProcessRig |
 | [Enterprise evaluation](enterprise.md) | Access, data flow, permissions, backups | Security and platform reviewers |
 | [Open Factory Spec guide](open-factory-spec.md) | How ProcessRig reads and extends OFS | Factory authors |
+| [Local MCP and CLI](mcp.md) | Create and run factories from Claude Code or a terminal | Factory authors and operators |
 | [Behaviors](behaviors.md) | Jobs in code, stage data, routing on data, write effects | Factory authors |
 | [Persistent workspaces](workspaces.md) | Folders a run reads, edits and writes back: state files, per-key merge, gates | Factory authors and operators |
 | [Skill stacks](skill-stacks.md) | Ordered skill layers for a worker | Factory authors |

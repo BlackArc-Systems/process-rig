@@ -93,10 +93,12 @@ jobs:
           export PROCESSRIG_PACKAGE="$bundle/Resources/app.asar"
           ELECTRON_RUN_AS_NODE=1 "$bundle/MacOS/ProcessRig" --input-type=module <<'JS'
           import assert from 'node:assert/strict'
+          import { execFile } from 'node:child_process'
           import { mkdtemp, rm } from 'node:fs/promises'
           import { tmpdir } from 'node:os'
-          import { join } from 'node:path'
+          import { dirname, join } from 'node:path'
           import { pathToFileURL } from 'node:url'
+          import { promisify } from 'node:util'
           const packagedFile = (path) => pathToFileURL(join(process.env.PROCESSRIG_PACKAGE, path))
           const { readConfig } = await import(packagedFile('apps/server/src/config.mjs'))
           const { startServer } = await import(packagedFile('apps/server/src/index.mjs'))
@@ -107,6 +109,11 @@ jobs:
               const url = 'http://127.0.0.1:' + runtime.server.address().port
               assert.equal((await fetch(url)).status, 200)
               assert.equal((await (await fetch(url + '/api/v1/factory')).json()).mode, 'demo')
+              const launcher = join(dirname(process.env.PROCESSRIG_PACKAGE), 'processrig')
+              const { stdout } = await promisify(execFile)(launcher, ['factory', 'list'], {
+                env: { ...process.env, PROCESSRIG_URL: url }, timeout: 10_000,
+              })
+              assert.equal(JSON.parse(stdout).factories[0].id, 'default')
             } finally { await runtime.close() }
           } finally { await rm(data, { recursive: true, force: true }) }
           JS

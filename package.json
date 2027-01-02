@@ -15,7 +15,8 @@
     "runner": "node --env-file-if-exists=.env packages/sandbox/src/remote-runner.mjs",
     "test": "node --test",
     "desktop:dev": "npm run build && electron .",
-    "desktop:pack": "npm run build && electron-builder --config apps/desktop/electron-builder.yml --mac --universal --publish never"
+    "desktop:pack": "npm run build && electron-builder --config apps/desktop/electron-builder.yml --mac --universal --publish never",
+    "mcp": "node apps/mcp/src/index.mjs"
   },
   "dependencies": {
     "@earendil-works/pi-ai": "1.12.0",
@@ -27,6 +28,7 @@
     "@fontsource-variable/space-grotesk": "^6.0.1",
     "@fontsource/ibm-plex-mono": "^5.2.0",
     "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "@tiptap/core": "^3.35.3",
     "@tiptap/extension-code": "^3.35.3",
     "@tiptap/extension-list": "^3.35.3",
@@ -48,7 +50,8 @@
     "react-dom": "^19.0.0",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
-    "yaml": "^2.8.1"
+    "yaml": "^2.8.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^5.0.0",
