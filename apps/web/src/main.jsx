@@ -26,6 +26,7 @@ import { Improvements, Metrics, Projects, ProjectPicker, RevisionHistory, Worker
 import ArtifactReview, { DeliverablePreview } from "./ArtifactReview";
 import { request, threadPath, patchUrl, failedPatchUrl } from "./client";
 import { attachmentAccept } from "../../attachment-formats.mjs";
+import { version } from "../../../package.json";
 import { readAttachments, validateAttachmentSelection } from "./attachments.js";
 
 const pages = [
@@ -1033,7 +1034,7 @@ function App() {
         </a>)}
       </div>}
       <UpdateNotice/>
-      <div className="rail-footer"><span className="instance-icon"><Terminal size={17}/></span><span><strong>Self-hosted</strong><small>OFS {factory?.version || "workspace"}</small></span></div>
+      <div className="rail-footer"><span className="instance-icon"><Terminal size={17}/></span><span><strong>Self-hosted</strong><small>v{version}{factory?.version && ` · OFS ${factory.version}`}</small></span></div>
     </aside>
     <div className="workspace">
       <header className="topbar"><div className="breadcrumb">
