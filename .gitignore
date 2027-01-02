@@ -9,3 +9,8 @@ dist/
 /.claude/
 /research/
 .blackarc-bench/
+
+/.private-processrig/
+/design/
+/behaviors/
+/factories/examples/quoting-blocks/

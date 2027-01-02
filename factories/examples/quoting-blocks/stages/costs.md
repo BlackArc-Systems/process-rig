@@ -1,1 +1,0 @@
-Look up the ERP cost for each RFQ line. This stage runs the erp-cost-lookup behavior in code: one host call per distinct SKU and quantity, and a cost is used only when it is found, matches the request, and is valid on the cost date. In other runtimes, call the ERP lookup tool once per line and apply the same rules.

@@ -1,1 +1,0 @@
-Independently recompute every unit price, extension, total and the gross margin from the cost records, and scan the customer quote for internal costs and ERP references. This stage runs the quote-verify behavior in code and records pass or fail for each check.

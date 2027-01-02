@@ -1,2 +1,0 @@
-{"CAB-1M@24":{"status":"found","sku":"CAB-1M","quantity":24,"warehouse":"CHI-01","currency":"USD","unitCostMinor":1200,"validFrom":"2026-12-01","validThrough":"2026-12-31","costReference":"ERP-CAB-1M-CHI-202612"},
- "SW-8P@2":{"status":"found","sku":"SW-8P","quantity":2,"warehouse":"CHI-01","currency":"USD","unitCostMinor":8999,"validFrom":"2026-12-01","validThrough":"2026-12-31","costReference":"ERP-SW-8P-CHI-202612"}}

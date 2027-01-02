@@ -1,1 +1,0 @@
-{"costs":[{"costReference":"ERP-CAB-1M-CHI-202612","quantity":24,"sku":"CAB-1M","unitCostMinor":1200,"validFrom":"2026-12-01","validThrough":"2026-12-31"},{"costReference":"ERP-SW-8P-CHI-202612","quantity":2,"sku":"SW-8P","unitCostMinor":8999,"validFrom":"2026-12-01","validThrough":"2026-12-31"}],"problems":[],"status":"ok","summary":"Found valid ERP costs for all 2 lines."}

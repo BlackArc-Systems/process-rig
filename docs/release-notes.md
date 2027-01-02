@@ -74,7 +74,6 @@ What changed in each release, newest first.
 - **Web research.** Workers on any model can search the web and read pages through a connected provider. Off by default. [Web research](operations.md#give-workers-web-research)
 - **Thinking switch.** A Chat Completions profile can turn model thinking on or off with `thinking`. [Profile fields](operations.md#profile-fields)
 - **Calls with no answer.** A behavior can mark a planned HTTP call with `allowNoAnswer`, so a timeout or an unreachable host returns a result and the stage continues. [Behaviors](behaviors.md)
-- **Quoting example.** `factories/examples/quoting-blocks` uses two model stages instead of four. In a 15-run bench, tokens fell 80% with zero math errors. [Benchmark](benchmarks/quoting-blocks.md)
 
 ### Fixes
 

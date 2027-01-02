@@ -1,1 +1,0 @@
-The math is already checked in code: stageData holds the priced quote and the verification checks. Do not redo the arithmetic. Review only the commercial terms: is anything the customer asked for (delivery, terms, exclusions) missing from the quote or in conflict with it? Report in a few lines whether the operator can approve, and say plainly if any verification check failed.

@@ -1,0 +1,166 @@
+import { app, BrowserWindow, dialog, Menu, session, shell } from 'electron'
+import updater from 'electron-updater'
+import { randomBytes } from 'node:crypto'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { delimiter, join } from 'node:path'
+
+app.setName('ProcessRig')
+
+let runtime
+let startup
+let window
+let origin
+let stopping
+
+function openExternal(url) {
+  if (/^https?:\/\//i.test(url) && new URL(url).origin !== origin) {
+    void shell.openExternal(url).catch((error) => console.error('Could not open the link:', error.message))
+  }
+}
+
+async function showWindow() {
+  if (window) {
+    if (window.isMinimized()) window.restore()
+    window.focus()
+    return
+  }
+  window = new BrowserWindow({
+    width: 1440, height: 940, minWidth: 760, minHeight: 560, show: false,
+    title: 'ProcessRig',
+    webPreferences: {
+      partition: 'persist:processrig', sandbox: true, contextIsolation: true, nodeIntegration: false,
+    },
+  })
+  window.on('closed', () => { window = null })
+  window.once('ready-to-show', () => window?.show())
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    openExternal(url)
+    return { action: 'deny' }
+  })
+  window.webContents.on('will-frame-navigate', (event) => {
+    if (new URL(event.url).origin === origin) return
+    event.preventDefault()
+    if (event.isMainFrame) openExternal(event.url)
+  })
+  window.webContents.on('will-redirect', (event) => {
+    if (new URL(event.url).origin !== origin) event.preventDefault()
+  })
+  await window.loadURL(origin)
+}
+
+async function startDesktop() {
+  const directory = app.getPath('userData')
+  await mkdir(directory, { recursive: true, mode: 0o700 })
+  process.chdir(directory)
+  try { process.loadEnvFile(join(directory, '.env')) }
+  catch (error) { if (error.code !== 'ENOENT') throw error }
+
+  // Finder launches without the PATH customizations used by terminal shells.
+  process.env.PATH = [process.env.PATH, join(app.getPath('home'), '.local/bin'),
+    '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'].filter(Boolean).join(delimiter)
+
+  const portFile = join(directory, 'desktop-port')
+  const savedPort = Number(await readFile(portFile, 'utf8').catch((error) => {
+    if (error.code === 'ENOENT') return '0'
+    throw error
+  }))
+  const port = Number.isInteger(savedPort) && savedPort > 1023 && savedPort <= 65535 ? savedPort : 0
+  const token = randomBytes(32).toString('base64url')
+  const { readConfig } = await import('../server/src/config.mjs')
+  const { startServer } = await import('../server/src/index.mjs')
+  const config = readConfig({
+    ...process.env, BSF_HOST: '127.0.0.1', BSF_PORT: String(port), BSF_TOKEN: token,
+    BSF_DATA_DIR: process.env.BSF_DATA_DIR || join(directory, 'data'),
+  })
+  try { runtime = await startServer(config) }
+  catch (error) {
+    if (!port || error.code !== 'EADDRINUSE') throw error
+    runtime = await startServer({ ...config, port: 0 })
+  }
+  const activePort = runtime.server.address().port
+  // Preserve the renderer's storage origin across launches and updates.
+  await writeFile(portFile, String(activePort), { mode: 0o600 })
+  origin = 'http://127.0.0.1:' + activePort
+  const desktopSession = session.fromPartition('persist:processrig')
+  const canWriteClipboard = (permission, url) =>
+    permission === 'clipboard-sanitized-write' && URL.canParse(url) && new URL(url).origin === origin
+  desktopSession.setPermissionCheckHandler((_contents, permission, requestingOrigin) =>
+    canWriteClipboard(permission, requestingOrigin))
+  desktopSession.setPermissionRequestHandler((_contents, permission, respond, details) =>
+    respond(canWriteClipboard(permission, details.requestingUrl)))
+  desktopSession.webRequest.onBeforeSendHeaders({ urls: [origin + '/api/*'] }, (details, respond) => {
+    const requestHeaders = details.requestHeaders
+    if (new URL(details.url).origin === origin) requestHeaders.Authorization = 'Bearer ' + token
+    respond({ requestHeaders })
+  })
+}
+
+function configureUpdates() {
+  const { autoUpdater } = updater
+  let downloaded = false
+  const check = (interactive = false) => {
+    if (downloaded && interactive) {
+      void dialog.showMessageBox({
+        type: 'info', message: 'The update is ready.',
+        detail: 'Quit and reopen ProcessRig to use the new version.',
+      })
+      return
+    }
+    void autoUpdater.checkForUpdates().then((result) => {
+      if (interactive && result && !result.isUpdateAvailable) {
+        void dialog.showMessageBox({ type: 'info', message: 'ProcessRig is up to date.' })
+      }
+    }).catch((error) => {
+      if (interactive) void dialog.showMessageBox({
+        type: 'warning', message: 'ProcessRig could not check for updates.', detail: error.message,
+      })
+    })
+  }
+
+  if (app.isPackaged) {
+    autoUpdater.autoDownload = true
+    autoUpdater.autoInstallOnAppQuit = true
+    autoUpdater.on('update-downloaded', () => { downloaded = true })
+    autoUpdater.on('error', (error) => console.error('ProcessRig update:', error.message))
+    setTimeout(check, 15_000).unref()
+    setInterval(check, 4 * 60 * 60 * 1000).unref()
+  }
+
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: 'ProcessRig', submenu: [
+      { role: 'about' },
+      { label: 'Check for Updates…', enabled: app.isPackaged, click: () => check(true) },
+      { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' },
+      { type: 'separator' }, { role: 'quit' },
+    ] },
+    { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' },
+  ]))
+}
+
+function startupFailed(error) {
+  console.error('ProcessRig startup:', error)
+  dialog.showErrorBox('ProcessRig could not start', error.message)
+  app.quit()
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  startup = app.whenReady().then(startDesktop)
+  const activate = () => startup.then(showWindow).catch(startupFailed)
+  app.on('second-instance', activate)
+  app.on('activate', activate)
+  activate().then(() => { if (origin) configureUpdates() })
+
+  app.on('before-quit', (event) => {
+    if (stopping === 'done') return
+    event.preventDefault()
+    if (stopping) return
+    stopping = startup.catch(() => {}).then(() => runtime?.close()).catch((error) => {
+      console.error('ProcessRig shutdown:', error.message)
+    }).finally(() => {
+      stopping = 'done'
+      app.quit()
+    })
+  })
+}

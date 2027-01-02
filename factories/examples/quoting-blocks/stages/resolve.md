@@ -1,1 +1,0 @@
-The cost lookup in stageData found lines without a valid ERP cost. Call request_input once. List each problem line with its SKU, quantity, ERP status and reason, and ask the operator for approved cost evidence or a corrected request. Never invent or estimate a cost. After the operator answers, summarize what changed so the lookup can run again.

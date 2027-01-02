@@ -1,0 +1,32 @@
+appId: com.blackarc.processrig
+productName: ProcessRig
+artifactName: ${productName}-${version}-${arch}.${ext}
+directories:
+  output: dist/mac
+asar: true
+npmRebuild: false
+files:
+  - apps/desktop/main.mjs
+  - apps/attachment-formats.mjs
+  - apps/server/src/**/*
+  - apps/web/dist/**/*
+  - packages/**/*
+  - factories/minimal/**/*
+  - factories/examples/quoting/**/*
+  - factories/examples/service-intake/**/*
+  - reference/open-factory-spec/schemas/**/*
+  - LICENSE
+  - "!node_modules/@napi-rs/canvas*/**/*"
+mac:
+  category: public.app-category.developer-tools
+  icon: apps/desktop/icon.png
+  minimumSystemVersion: "13.0"
+  # Pi ships both prebuilt macOS binaries and picks the matching one at runtime.
+  x64ArchFiles: "**/pi-tui/native/darwin/prebuilds/**/*.node"
+  target:
+    - dmg
+    - zip
+publish:
+  provider: github
+  owner: BlackArc-Systems
+  repo: process-rig

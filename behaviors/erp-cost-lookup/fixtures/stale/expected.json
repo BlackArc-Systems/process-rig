@@ -1,1 +1,0 @@
-{"costs":[],"problems":[{"quantity":3,"reason":"The ERP cost is not valid on 2026-12-26.","sku":"SW-24P","status":"stale"},{"quantity":5,"reason":"No ERP cost for this SKU, warehouse and currency.","sku":"XYZ-999","status":"not_found"}],"status":"needs_input","summary":"2 of 2 lines need approved cost evidence: SW-24P (stale); XYZ-999 (not_found)."}

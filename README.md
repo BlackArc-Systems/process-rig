@@ -19,10 +19,18 @@ Send a request to a team of workers, review the plan, and follow the evidence fr
 
 ## Quick start
 
+### Download for Mac
+
+Download the universal `.dmg` from [GitHub Releases](https://github.com/BlackArc-Systems/process-rig/releases/latest), open it, and drag ProcessRig into Applications. The app runs on macOS 13 or later on Apple silicon and Intel Macs. Node.js comes bundled. ProcessRig checks for updates in the background and installs them when you quit.
+
+[Mac installation and release setup](docs/macos.md)
+
+### Run from source
+
 Install **Node.js 22.13 or newer**, npm, and Git.
 
 ```sh
-git clone --branch v0.7.0 https://github.com/BlackArc-Systems/process-rig.git
+git clone https://github.com/BlackArc-Systems/process-rig.git
 cd process-rig
 npm ci
 npm run build
@@ -141,7 +149,6 @@ Create a factory under **Factory → Blueprint & files → New factory**, or imp
 | [Software delivery](factories/minimal/) | Turn a request into an OpenSpec change, approve it, implement it, and record the checks. | Reviewed spec, verification evidence, and a Git patch or configured draft PR. |
 | [Sales quoting](factories/examples/quoting/) | Read a labeled Gmail request, look up item costs in a read-only ERP connection, and send the price through review. | Customer quote and separate internal cost review. |
 | [Service intake](factories/examples/service-intake/) | Classify a request, draft a reply, and review the proposed action before handoff. | Approved handoff and draft response. |
-| [Quoting with behaviors](factories/examples/quoting-blocks/) | Put repeatable parts of quoting into typed code steps and keep model workers for the language tasks. | A quote with calculation and approval evidence. |
 
 ## Think in work orders
 
@@ -197,7 +204,7 @@ ProcessRig runs as a Node.js control plane with a browser workspace and a local 
 | [`apps/server`](apps/server/) and [`apps/web`](apps/web/) | API, scheduling, event stream, workspace, and Factory Studio |
 | [`packages/engine`](packages/engine/) and [`packages/harness-api`](packages/harness-api/) | Workflow routing, worker runtime, tool calls, and checkpoints |
 | [`packages/sandbox`](packages/sandbox/) and [`packages/run-store`](packages/run-store/) | Verification and behavior runners, SQLite state |
-| [`factories/`](factories/) and [`behaviors/`](behaviors/) | Bundled workflows and reusable deterministic jobs |
+| [`factories/`](factories/) | Bundled workflows and public examples |
 
 [Architecture diagram](docs/assets/architecture.svg) · [Run lifecycle](docs/assets/run-lifecycle.svg) · [Thread states](docs/assets/thread-states.svg)
 

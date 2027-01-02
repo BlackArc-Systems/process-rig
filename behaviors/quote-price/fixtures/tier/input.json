@@ -1,2 +1,0 @@
-{"rfq":{"reference":"LV-2209","contact":"Priya Shah","currency":"USD","marginBasisPoints":2500,"lines":[{"sku":"CAB-1M","quantity":120},{"sku":"PATCH-2M","quantity":100}]},
- "costs":[{"sku":"CAB-1M","quantity":120,"unitCostMinor":1100,"costReference":"ERP-CAB-1M-CHI-202612-T100"},{"sku":"PATCH-2M","quantity":100,"unitCostMinor":450,"costReference":"ERP-PATCH-2M-CHI-202612-T100"}]}

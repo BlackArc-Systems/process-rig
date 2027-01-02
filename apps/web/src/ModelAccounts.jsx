@@ -39,13 +39,15 @@ export default function ModelAccounts({ onChanged }) {
 
   async function startChatgpt() {
     // Open the tab during the click, so the browser does not block it.
-    const tab = window.open("", "_blank");
+    const desktop = navigator.userAgent.includes("Electron/");
+    const tab = desktop ? null : window.open("", "_blank");
     setBusy(true);
     setError("");
     setNotice("");
     try {
       const { url } = await request("/model-accounts/chatgpt", {}, "POST");
-      if (tab) { tab.opener = null; tab.location.href = url; }
+      if (desktop) window.location.assign(url);
+      else if (tab) { tab.opener = null; tab.location.href = url; }
       setSignIn({ url });
     } catch (failure) { tab?.close(); setError(failure.message); }
     finally { setBusy(false); }

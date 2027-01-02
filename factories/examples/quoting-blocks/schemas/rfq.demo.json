@@ -1,3 +1,0 @@
-{"reference": "NW-4471", "contact": "Dana Reyes, Northwind Fitness", "currency": "USD", "warehouse": "CHI-01", "costDate": "2026-12-26",
- "marginBasisPoints": 2500, "notes": "Delivery to the Chicago site.",
- "lines": [{"sku": "CAB-1M", "quantity": 24, "description": "Patch cable, 1 m"}, {"sku": "SW-8P", "quantity": 2, "description": "8-port switch"}]}

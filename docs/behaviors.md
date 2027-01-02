@@ -10,7 +10,7 @@ Use a behavior for work that has one right answer: math, lookups, checks, file b
 | A model never picks the route | Routes after a behavior are data tests, run in code. |
 | Stages pass data, not prose | Each stage saves a typed record. Nothing is overwritten. Rework adds version 2. |
 
-See the [quoting-blocks example](../factories/examples/quoting-blocks/README.md) and its [before and after numbers](benchmarks/quoting-blocks.md).
+The [workspace tally example](../factories/examples/workspace-tally/) shows how a factory includes behaviors and tests their effects on workspace state.
 
 ## Write a behavior
 
@@ -70,7 +70,7 @@ The loader looks in three places. The first match wins.
 | --- | --- | --- |
 | 1 | `<factory>/behaviors/<id>/` | One factory only |
 | 2 | A Git source named in `x-blackarc.behaviorSources` | A shared library, read at a pinned ref |
-| 3 | `behaviors/` in this repository | Generic starters |
+| 3 | An optional top-level `behaviors/` folder in a source checkout | Locally managed jobs |
 
 ```yaml
 # factory.yaml
@@ -205,7 +205,7 @@ Pass when the load file has every source row.
 | `BSF_BEHAVIOR_RUNNERS` | `{"behaviors-python":"processrig-behaviors-python:0.1.0"}` |
 | `BSF_RUNNER_IMAGES` | Must also list the image. An unapproved image is never used. |
 
-Build the starter image with `docker build -t processrig-behaviors-python:0.1.0 behaviors/_images/python`. In demo mode with no approved runner, a behavior stage returns its first fixture and marks the record `demo`.
+Build the starter image with `docker build -t processrig-behaviors-python:0.1.0 deploy/behaviors/python`. In demo mode with no approved runner, a behavior stage returns its first fixture and marks the record `demo`.
 
 ## Mount a persistent workspace
 
@@ -214,5 +214,3 @@ A behavior can read and edit the run copy of a persistent workspace. The manifes
 ## See it in Studio
 
 Behavior stages carry a **Code** badge on the blueprint. The trace has a **Code** filter, and each behavior row shows its input and its output record. The run inspector lists every stage data version.
-
-![The trace of a quoting-blocks run, filtered to code steps, with the input and output of the pricing behavior open](images/behavior-trace.png)

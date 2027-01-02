@@ -5,7 +5,7 @@ The bench script runs a quoting factory against five recorded requests for quote
 ```sh
 node scripts/bench-factory.mjs --dry-run
 node scripts/bench-factory.mjs --factory factories/examples/quoting --custom-tool erp_cost_lookup \
-  --label before --runs 3 --port 7311 --out docs/benchmarks/quoting-before.json
+  --label baseline --runs 3 --port 7311 --out .blackarc-bench/quoting-baseline.json
 ```
 
 ## What runs
